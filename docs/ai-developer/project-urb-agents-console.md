@@ -76,6 +76,7 @@ authenticated or private endpoint behind `api-fleet`.** A browser will not send 
 | `manifests/` | Deployment `fleet-web`, Service `fleet-service` (the first Service, which the platform routes to), and the `api-fleet` IngressRoute. `collector.yaml` (`fleet-collector`) is not in the kustomization until its Secrets exist |
 | `.github/workflows/build-and-push.yaml` | builds `ghcr.io/terchris/urb-agents-console:<sha>-<time>` and commits the tag to `manifests/deployment.yaml` |
 | `docs/ai-developer/` | this folder. There is no second copy. |
+| `docs/secrets.md` | the repeatable procedure for the Secret `urb-agents-console-bus` (the bus token and `URB_EVENTS_KEY`): what each value is, how to generate and scope it, the `kubectl create secret` apply step, and why it must never go into `manifests/` |
 
 ## Commands
 
@@ -104,7 +105,9 @@ No.
 1. **The repository is public: no secret ever enters it.** The bus token and the database password
    reach the cluster as Kubernetes Secrets. How they get there is UIS's documented gap (a cluster
    rebuilt from git alone has no application secrets), so say where it bites rather than work
-   around it.
+   around it. The bus Secret's own procedure (generate, scope, apply, verify, rotate) is written
+   down once, as commands with placeholders, in `docs/secrets.md` — repeatable on a new cluster
+   without reinventing it.
 2. **Only the collector touches the bus, and only through `urb`.** Never build a GitHub call or a
    label yourself; that is the fleet's rule. The image carries the Linux `urb` build of the release
    `fleet/cli-version` routes, checked against the published `SHA256SUMS`.

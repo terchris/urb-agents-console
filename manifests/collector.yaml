@@ -9,14 +9,13 @@
 # fetched binary lands where the main container looks for it.
 #
 # In kustomization.yaml as of PLAN-001 5.2 (2026-12-01): the Secret urb-agents-console-bus exists
-# in namespace fleet (Terje — a scoped PAT with Contents/Issues/Metadata read as `token`, and a
-# fresh 32-byte `events-key`, backed up externally before creation per #1677), alongside
-# urb-agents-console-db (DATABASE_URL, live since #1676/#1738). Both are referenced by name only.
+# in namespace fleet, alongside urb-agents-console-db (DATABASE_URL, live since #1676/#1738). Both
+# are referenced by name only. How urb-agents-console-bus's two values (token, events-key) are
+# generated, applied and rotated is written down once, as a repeatable procedure, in
+# docs/secrets.md — read that before recreating this Secret on another cluster.
 #
-# The fsGroup below assumes the image's `bun` user is uid/gid 1000 (the oven/bun default), so the
-# emptyDir is group-writable by it. Unverified in a real pod (the maintainer's #2229 answer
-# measured the fetch in a plain container, not a Kubernetes pod with an initContainer) — check this
-# first if the collector's init step fails with a permission error.
+# fsGroup 1000 assumes the image's `bun` user is uid/gid 1000 (the oven/bun default), so the
+# emptyDir is group-writable by it. Confirmed working in a real pod, imac's cluster, 2026-12-01.
 #
 # Exactly one replica, and Recreate, so two collectors never run side by side. Two would be
 # harmless to the rows (the primary key), but not to the fleet's GitHub rate limit.
