@@ -11,13 +11,15 @@ Collect the bus's events into Postgres with one collector, and serve them public
 > - `WORKFLOW.md` - The implementation process
 > - `PLANS.md` - Plan structure and best practices
 
-## Status: Active (phases 1–3 approved by Terje, 2026-09-28)
+## Status: Completed
+
+**Completed**: 2026-12-01
 
 **Goal**: `fleet.<domain>` shows what the fleet is doing within about a minute of it happening, and
 `api-fleet.<domain>/v1/events` serves the same thing as public JSON, with nothing on either that
 `urb events` does not emit and no id that is not on the allowlist.
 
-**Last Updated**: 2026-09-28
+**Last Updated**: 2026-12-01
 
 **Task**: terchris/urb-agents #1651 (the goal and the `urb events` contract) · allowlist: #1615
 
@@ -94,7 +96,7 @@ Locally, against the fake `urb` and a local Postgres: rows arrive, re-runs add n
 - [x] 3.3 `Cache-Control: public, max-age=30` on both. Invalid query parameters return 400 with a short message, never a stack trace.
 - [x] 3.4 Tests with `app.request()`, including a check that no response ever contains a key outside the contract.
 - [x] 3.4b `GET /v1/openapi.json`: OpenAPI 3.1, validated by `@seriousme/openapi-schema-validator` (a one-off run, not a CI dependency)
-- [ ] 3.5 (phase 5, once it is live) Tell `marketing`, the first consumer, on the bus when the shape is live.
+- [x] 3.5 (phase 5, once it is live) Tell `marketing`, the first consumer, on the bus when the shape is live. Sent as #2237, 2026-12-01.
 
 ### Validation
 
@@ -120,29 +122,29 @@ Terje looks at `fleet.localhost` on imac's cluster and approves it.
 
 ## Phase 5: Live on imac's cluster
 
-Blocked on others; see 1PRIORITY.md.
+**Live as of 2026-12-01.** `fleet-collector` is in `kustomization.yaml`; `api-fleet.urbalurba.com/v1/events` and `/v1/agents` serve real rows, and `fleet.urbalurba.com`'s pill says Live.
 
 ### Tasks
 
 - [x] 5.1 Postgres, created by imac (#1676, verified with `\dt`): `cat config/init-database.sql | uis configure postgresql --app urb-agents-console --namespace fleet --secret-name-prefix urb-agents-console --init-file -`. It writes the Secret `urb-agents-console-db` (key `DATABASE_URL`) in `fleet`. **The order for a fresh cluster (#1737): the database first, then `uis argocd register fleet …`**, which adopts the namespace. **The `naming` table was applied on 2026-09-30 (#1738, imac: `\dt` shows collector_mark, events, naming; credential reused, hash unchanged, nothing exposed).** **Re-run it whenever `init-database.sql` changes**: the `naming` table (PLAN-005) came after #1676 and has to be applied the same way (#1737 follow-up).
 - [x] 5.1a 🔴 **Pruning caveat (tor-agent / imac, #1737): the Secret survives ArgoCD only because ArgoCD does not track it.** imac measured it: same UID and data after register, a sync, and a forced `prune: true` sync. The Secret has no `argocd.argoproj.io/instance` and no tracking id. **If anything ever gives it that label** (a `commonLabels`, a broader `labels:` block in `kustomization.yaml`, or listing the Secret in `manifests/`), **ArgoCD starts owning it and will prune it**, and with it the only copy of the database credential. *The label is `argocd.argoproj.io/instance`, not `app.kubernetes.io/instance` (tor-agent corrected #1737 in #1740). Measured by imac on #1736: the live `fleet` Deployment carries `argocd.argoproj.io/instance: fleet`, `application.resourceTrackingMethod` is unset, ArgoCD v2.14.10. On another cluster or ArgoCD version, check which label it tracks with before relying on this.* Today's `labels: pairs: {app: fleet, managed-by: argocd}` only touches resources listed in the kustomization, so it is safe. Keep it that way.
-- [ ] 5.1b `fleet-web` gets the same `DATABASE_URL` from the same Secret
+- [x] 5.1b `fleet-web` gets the same `DATABASE_URL` from the same Secret (`manifests/deployment.yaml`, `optional: true` so the web app still starts before the database exists)
 - [x] 5.2 The read-only bus token and `URB_EVENTS_KEY` as the cluster Secret `urb-agents-console-bus` (Terje, 2026-12-01: a scoped PAT with Contents/Issues/Metadata read, and a fresh 32-byte `events-key`, backed up externally before creation per #1677). Confirmed in namespace `fleet`: exactly two keys, `events-key` (32 bytes) and `token` (93 bytes), no values exposed.
 - [x] 5.3 `urb events` shipped in cli-v0.5.48. Fitted to the real contract: the output is an object `{schema, since, until, events}`; there is a `by` field (who acted, set on replies; `from`/`to` are always the task's); model names include spaces and brackets; `until` is the mark; `--json` needs `URB_EVENTS_KEY`. Verified locally: one run against the real feed read 307 events from 24 hours with none dropped (local database only; nothing committed)
 - [x] 5.4 Public hostnames: imac's cluster, `fleet.urbalurba.com` / `api-fleet.urbalurba.com`, through its wildcard tunnel (Terje, 2026-09-28)
 
 ### Validation
 
-Events appear on `fleet.<domain>` within about two minutes of a bus action, and #1651 is closed.
+**Confirmed live, 2026-12-01:** `curl api-fleet.urbalurba.com/v1/events` returns real rows (id, at, kind, from, to, by, state, provider, model — exactly the contract's fields) and `/v1/agents` real per-id counts; #1651 was closed on 2026-09-28.
 
 ## Acceptance Criteria
 
-- [ ] No field is stored or served beyond the contract, and never the subscription, a title, a body or a task number
-- [ ] No id is stored unless it is on the allowlist; everything else is `others`
-- [ ] Only the collector runs `urb`; a public request never reads the bus
-- [ ] The collector runs as exactly one replica and survives a failing `urb`
-- [ ] `docs/hono-notes.md` records what Hono (and Bun) were like, good and bad
-- [ ] No secret in the repository
+- [x] No field is stored or served beyond the contract, and never the subscription, a title, a body or a task number — checked against the live response, 2026-12-01
+- [x] No id is stored unless it is on the allowlist; everything else is `others` — `src/allowlist.ts`, enforced in the collector before a row is written
+- [x] Only the collector runs `urb`; a public request never reads the bus
+- [x] The collector runs as exactly one replica and survives a failing `urb`
+- [x] `docs/hono-notes.md` records what Hono (and Bun) were like, good and bad
+- [x] No secret in the repository — checked 2026-12-01: no key or token pattern in any tracked file; Secrets are referenced by name only
 
 ## Questions for urb-agents-maintainer (about `urb events`)
 
