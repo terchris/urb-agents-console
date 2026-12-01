@@ -10,6 +10,7 @@ const row = {
   id: "a1b2c3", at: "2026-09-28T07:22:47Z", kind: "replied",
   from: "ops-dev", to: "marketing", by: "marketing", state: "done",
   provider: "claude-code:cli", model: "claude-opus-5-5",
+  task: "a1b2c3d4e5f6a1b2c3d4e5f6", context: "f6e5d4c3b2a1f6e5d4c3b2a1", refs: ["112233445566778899aabbcc"],
 };
 
 test("a contract row is kept as it is", () => {
@@ -34,8 +35,19 @@ test("a row missing what it needs is dropped", () => {
   for (const bad of [
     { ...row, id: undefined }, { ...row, id: "" }, { ...row, kind: "deleted" },
     { ...row, at: "yesterday" }, { ...row, from: null }, { ...row, from: "Not An Id" },
+    { ...row, task: undefined }, { ...row, task: "" }, { ...row, task: "not-hex" }, { ...row, task: "a1b2c3" }, // too short
     null, "text", [row],
   ]) expect(parseEvent(bad)).toBeNull();
+});
+
+test("context may be null, and refs may be empty, as the contract allows", () => {
+  expect(parseEvent({ ...row, context: null, refs: [] })).toMatchObject({ context: null, refs: [] });
+});
+
+test("a malformed context or ref is dropped, never the whole row", () => {
+  expect(parseEvent({ ...row, context: "not-hex" })).toMatchObject({ context: null });
+  expect(parseEvent({ ...row, refs: ["not-hex", "a1b2c3d4e5f6a1b2c3d4e5f6", 42, null] })).toMatchObject({ refs: ["a1b2c3d4e5f6a1b2c3d4e5f6"] });
+  expect(parseEvent({ ...row, refs: "not-an-array" as never })).toMatchObject({ refs: [] });
 });
 
 test("free text cannot ride in on a harmless-looking field", () => {
@@ -52,9 +64,9 @@ test("a model as urb writes it, with spaces and brackets, is kept", () => {
 });
 
 const doc = (events: unknown[], over: Record<string, unknown> = {}) =>
-  JSON.stringify({ schema: "urb-events/1", since: "2026-09-28T06:00:00Z", until: "2026-09-28T08:00:00Z", events, ...over }, null, 2);
+  JSON.stringify({ schema: "urb-events/2", since: "2026-09-28T06:00:00Z", until: "2026-09-28T08:00:00Z", events, ...over }, null, 2);
 
-test("output is the urb-events/1 object, pretty-printed or not, and until is read", () => {
+test("output is the urb-events/2 object, pretty-printed or not, and until is read", () => {
   const r = parseEvents(doc([row, { ...row, id: "d4e5f6" }, { kind: "x" }]));
   expect(r.events).toHaveLength(2);
   expect(r.dropped).toBe(1);
@@ -62,9 +74,9 @@ test("output is the urb-events/1 object, pretty-printed or not, and until is rea
 });
 
 test("another schema, or no events array, is refused whole", () => {
-  expect(() => parseEvents(doc([row], { schema: "urb-events/2" }))).toThrow(/schema/);
+  expect(() => parseEvents(doc([row], { schema: "urb-events/1" }))).toThrow(/schema/); // schema 1: no task, not asked for
   expect(() => parseEvents(JSON.stringify([row]))).toThrow();
-  expect(() => parseEvents(JSON.stringify({ schema: "urb-events/1" }))).toThrow(/events/);
+  expect(() => parseEvents(JSON.stringify({ schema: "urb-events/2" }))).toThrow(/events/);
 });
 
 test("output that is not JSON throws, so the collector keeps its mark", () => {

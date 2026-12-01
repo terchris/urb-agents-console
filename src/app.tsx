@@ -49,19 +49,21 @@ export function createApp(store: Store, note?: string, dir: DirectoryCache = dir
     const now = Date.now();
     const since = await sinceFor(v.window, store, now);
     const { size, starts } = bucketsFor(v.window, now, { since });
-    const [events, agents, total, net, act, collectedAt] = await Promise.all([
+    const [events, agents, total, net, act, collectedAt, tasks] = await Promise.all([
       store.readEvents({ limit: PAGE_SIZE, before: v.before, agent: v.agent }),
       v.before ? Promise.resolve([]) : store.agents(since),
       v.before ? Promise.resolve(0) : store.count(since),
       v.before ? Promise.resolve({ nodes: [], links: [] }) : store.network(since),
       store.activity({ origin: starts[0]!, size, count: starts.length }), // the timeline's histogram needs it on older pages too
       store.lastCollected(), // the freshness readout: when the bus was last checked, refreshed on every poll
+      v.before ? Promise.resolve(null) : store.taskStats(since),
     ]);
     const last = events[events.length - 1];
     return {
       window: v.window, agent: v.agent, events, agents, total, network: layout(net, undefined, avatars()), networkCompact: layout(net, BOX_COMPACT, avatars(), 13), now, profiles: dir.profiles(),
       rhythm: { ...act, window: v.window, starts, size },
       since: since.toISOString(), collectedAt: collectedAt ? collectedAt.toISOString() : null,
+      tasks,
       next: events.length === PAGE_SIZE && last ? cursorOf(last) : null, paged: !!v.before,
     };
   };

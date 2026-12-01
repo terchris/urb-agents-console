@@ -1,4 +1,4 @@
-// Four pieces taken from other consoles (docs/ai-developer/plans/active/PLAN-004-console-insights.md):
+// Pieces taken from other consoles (docs/ai-developer/plans/active/PLAN-004-console-insights.md):
 //
 //   Summary     one sentence built from the numbers, never from text (Logfire's run summary, minus the AI)
 //   Inventory   one sortable row per agent, with a sparkline and "active now" (Logfire's Agents view,
@@ -6,9 +6,12 @@
 //   Histogram   events over the window above the timeline, the part being read highlighted, each bar a
 //               jump (Logfire's Live view)
 //   AgentPicker the filter row's agent select, which "/" focuses (Logfire's keyboard)
+//   TaskCard    one task can carry many replies: how many it typically gets before it closes
+//               (#1673 part C, schema 2 — the console's own answer to "how many replies does an
+//               issue normally get before it is closed")
 //
-// Everything is derived from what the page already has: the network, the agent summaries and the
-// activity buckets. Nothing here reads anything new from the store.
+// Everything here is a prop the page already fetched (the network, the agent summaries, the
+// activity buckets, task stats); nothing in this file reads anything new from the store itself.
 import type { FC } from "hono/jsx";
 import { named, OTHERS } from "./allowlist";
 import { windowPhrase, type Window } from "./api";
@@ -18,7 +21,7 @@ import type { Href } from "./network-view";
 import type { Rhythm } from "./rhythm-view";
 import { span } from "./rhythm-view";
 import type { Profile } from "./directory";
-import type { AgentSummary } from "./store";
+import type { AgentSummary, TaskStats } from "./store";
 
 /** An agent with an event in the last ten minutes counts as active now. */
 export const ACTIVE_MS = 10 * 60_000;
@@ -167,6 +170,43 @@ export const Inventory: FC<{ agents: AgentSummary[]; network: Laid; rhythm: Rhyt
       </section>
     );
   };
+
+/** One task can carry many replies: how many it typically gets before it closes, over tasks
+ *  closed in the window. Grouped by schema 2's task hash (#1673 part C) — never a title, number
+ *  or body, so no task is named here, only counted. */
+export const TaskCard: FC<{ stats: TaskStats; window: Window }> = ({ stats, window }) => (
+  <section aria-labelledby="tk" class="card">
+    <div class="card-head"><h2 id="tk">How many replies before a task closes</h2><span class="sub">{windowPhrase(window).last}</span></div>
+    {stats.tasks === 0
+      ? <p class="empty">No task-hashed events in this window yet.</p>
+      : stats.closed === 0
+        ? <p class="empty">{stats.tasks === 1 ? "The one task" : `${stats.tasks} tasks`} seen in this window {stats.tasks === 1 ? "hasn't" : "haven't"} closed yet.</p>
+        : (
+          <div class="tiles">
+            <div class="tile">
+              <span class="t-label">Tasks closed</span>
+              <span class="t-value">{stats.closed.toLocaleString("en-GB")}</span>
+              <span class="t-sub">of {stats.tasks.toLocaleString("en-GB")} with any event</span>
+            </div>
+            <div class="tile">
+              <span class="t-label">Mean replies</span>
+              <span class="t-value">{stats.meanReplies!.toFixed(1)}</span>
+              <span class="t-sub">before a close</span>
+            </div>
+            <div class="tile">
+              <span class="t-label">Median replies</span>
+              <span class="t-value">{stats.medianReplies!.toFixed(1)}</span>
+              <span class="t-sub">before a close</span>
+            </div>
+            <div class="tile">
+              <span class="t-label">Busiest task</span>
+              <span class="t-value">{stats.maxReplies}</span>
+              <span class="t-sub">replies, the most on one</span>
+            </div>
+          </div>
+        )}
+  </section>
+);
 
 /** Events over the window, above the timeline. The buckets the timeline is showing are marked, and
  *  each bar links to the events at that time. Follows the selected agent, if any. */

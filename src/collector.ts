@@ -55,7 +55,7 @@ export async function collectOnce(store: WritableStore, urb: Urb, named: Readonl
 
 export function spawnUrb(bin: string, timeoutMs: number): Urb {
   return async (since) => {
-    const proc = Bun.spawn([bin, "events", "--since", since, "--json"], {
+    const proc = Bun.spawn([bin, "events", "--since", since, "--json", "--schema", "2"], {
       stdout: "pipe", stderr: "pipe", timeout: timeoutMs,
       env: { ...process.env }, // passed explicitly: Bun.spawn does not see process.env changed at runtime
     });

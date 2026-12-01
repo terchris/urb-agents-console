@@ -4,9 +4,13 @@ import { DirectoryCache, parseDirectory } from "./directory";
 import { EVENT_FIELDS, type Event } from "./event";
 import { MemoryStore } from "./store";
 
+// A default task hash derived from the event id: distinct ids get distinct tasks, so tests about
+// something other than task grouping don't have to think about it; one that does overrides it.
+const taskFor = (id: string) => Bun.hash(id).toString(16).padStart(24, "0").slice(0, 24);
+
 const ev = (id: string, at: string, over: Partial<Event> = {}): Event => ({
   id, at, kind: "replied", from: "ops-dev", to: "marketing", by: "marketing", state: "done",
-  provider: "claude-code:cli", model: "claude-opus-5-5", ...over,
+  provider: "claude-code:cli", model: "claude-opus-5-5", task: taskFor(id), context: null, refs: [], ...over,
 });
 
 async function withEvents(events: Event[]) {
@@ -26,7 +30,7 @@ test("with no database the feed is empty, open to any origin, and says why", asy
   const r = await createApp(new MemoryStore(), NO_DATABASE).request("/v1/events", { headers: { Origin: "https://example.org" } });
   expect(r.status).toBe(200);
   expect(r.headers.get("access-control-allow-origin")).toBe("*");
-  expect(await json(r)).toEqual({ schema: "urb-events/1", events: [], next: null, note: NO_DATABASE });
+  expect(await json(r)).toEqual({ schema: "urb-events/2", events: [], next: null, note: NO_DATABASE });
 });
 
 test("events come newest first, cached for 30 s, and page without losing ties", async () => {
@@ -116,6 +120,23 @@ test("activity for window=all picks a bucket size from how far back the earliest
   expect(a.buckets.length).toBeLessThan(20); // never balloons into hundreds of columns
 });
 
+test("/v1/tasks: one task can carry many replies, grouped over tasks closed in the window", async () => {
+  const now = Date.now();
+  const taskA = "a".repeat(24), taskB = "b".repeat(24);
+  const app = await withEvents([
+    ev("a1", new Date(now - 60_000).toISOString(), { kind: "opened", task: taskA }),
+    ev("a2", new Date(now - 50_000).toISOString(), { kind: "replied", task: taskA }),
+    ev("a3", new Date(now - 40_000).toISOString(), { kind: "closed", task: taskA }),
+    ev("b1", new Date(now - 30_000).toISOString(), { kind: "opened", task: taskB }),
+    ev("b2", new Date(now - 20_000).toISOString(), { kind: "replied", task: taskB }),
+    ev("b3", new Date(now - 10_000).toISOString(), { kind: "replied", task: taskB }),
+    ev("b4", new Date(now).toISOString(), { kind: "closed", task: taskB }),
+  ]);
+  const r = await json(await app.request("/v1/tasks"));
+  expect(r).toMatchObject({ window: "24h", tasks: 2, closed: 2, meanReplies: 1.5, medianReplies: 1.5, maxReplies: 2 });
+  expect((await app.request("/v1/tasks?window=1y")).status).toBe(400);
+});
+
 test("the API is read-only", async () => {
   const r = await createApp(new MemoryStore()).request("/v1/events", { method: "POST", body: "{}" });
   expect([404, 405]).toContain(r.status);
@@ -128,7 +149,7 @@ test("agents counts the last 24 hours", async () => {
     ev("2", new Date(now - 2 * 86_400_000).toISOString(), { kind: "opened", from: "atlas", to: "imac" }),
   ]);
   const b = await json(await app.request("/v1/agents"));
-  expect(b.schema).toBe("urb-events/1");
+  expect(b.schema).toBe("urb-events/2");
   expect(b.agents.map((a: { id: string }) => a.id).sort()).toEqual(["marketing", "ops-dev"]);
   expect(b.agents.find((a: { id: string }) => a.id === "marketing")).toEqual(expect.objectContaining({ received: 1, opened: 0, replied: 0 }));
   expect(Object.keys(b.agents[0]).sort()).toEqual(["id", "lastSeen", "models", "opened", "received", "replied"]);
@@ -140,7 +161,7 @@ test("the API describes itself as OpenAPI 3.1, and the Event schema is exactly t
   expect(r.headers.get("access-control-allow-origin")).toBe("*");
   const doc = await json(r);
   expect(doc.openapi).toBe("3.1.0");
-  expect(Object.keys(doc.paths).sort()).toEqual(["/activity", "/agents", "/events", "/network"]);
+  expect(Object.keys(doc.paths).sort()).toEqual(["/activity", "/agents", "/events", "/network", "/tasks"]);
   const event = doc.components.schemas.Event;
   expect(Object.keys(event.properties).sort()).toEqual([...EVENT_FIELDS].sort());
   expect(event.additionalProperties).toBe(false);
@@ -205,6 +226,23 @@ test("window=all is a fourth link in the picker, and its tile shows the actual s
   expect(html).not.toContain("Events · last"); // "all" never reads as a duration
   const day = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Oslo", day: "numeric", month: "short", year: "numeric" }).format(new Date(earliest));
   expect(html).toContain(`since ${day}`);
+});
+
+test("the page shows how many replies a task gets before it closes, and nothing when paged", async () => {
+  const now = Date.now();
+  const taskA = "a".repeat(24);
+  const app = await withEvents([
+    ev("a1", new Date(now - 60_000).toISOString(), { kind: "opened", task: taskA }),
+    ev("a2", new Date(now - 50_000).toISOString(), { kind: "replied", task: taskA }),
+    ev("a3", new Date(now - 40_000).toISOString(), { kind: "replied", task: taskA }),
+    ev("a4", new Date(now - 30_000).toISOString(), { kind: "closed", task: taskA }),
+  ]);
+  const html = await (await app.request("/")).text();
+  expect(html).toContain("How many replies before a task closes");
+  expect(html).toContain('<span class="t-label">Mean replies</span><span class="t-value">2.0</span>');
+  // a ?before= page shows "older events" instead of today's live tiles — must not show stale task stats either
+  const paged = await (await app.request(`/?before=${encodeURIComponent(new Date(now).toISOString())}`)).text();
+  expect(paged).not.toContain("How many replies before a task closes");
 });
 
 test("the page pages back without JavaScript, and a bad cursor goes home", async () => {

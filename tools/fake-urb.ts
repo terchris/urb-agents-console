@@ -19,8 +19,8 @@ if (args[0] === "self-update") {
   process.exit(0);
 }
 
-if (args[0] !== "events" || !args.includes("--since") || !args.includes("--json")) {
-  console.error("fake-urb: only `events --since <x> --json` and `self-update` are supported");
+if (args[0] !== "events" || !args.includes("--since") || !args.includes("--json") || !args.includes("--schema")) {
+  console.error("fake-urb: only `events --since <x> --json --schema 2` and `self-update` are supported");
   process.exit(2);
 }
 if (process.env.FAKE_URB_FAIL === "1") {
@@ -37,21 +37,24 @@ const agents = ["ops-dev", "marketing", "atlas", "imac", "tor-agent", "urb-agent
 const kinds = ["opened", "moved", "replied", "closed"] as const;
 const states = { opened: "submitted", moved: "working", replied: null, closed: "completed" } as const;
 
+const hash = () => crypto.randomUUID().replaceAll("-", "").slice(0, 24);
+
 const events = Array.from({ length: 3 }, () => {
   const kind = pick(kinds);
   const from = pick(agents), to = pick(agents);
   const stamped = kind === "opened" || kind === "replied"; // a label move carries no speaker stamp
   return {
-    id: crypto.randomUUID().replaceAll("-", "").slice(0, 24),
+    id: hash(),
     at: new Date(Date.now() - Math.floor(Math.random() * 60_000)).toISOString().replace(/\.\d{3}Z$/, "Z"),
     kind, from, to,
     by: kind === "replied" ? pick([from, to]) : null,
     state: states[kind],
     provider: stamped ? "claude-code:cli" : null,
     model: stamped ? pick(["Opus 5.5 (1M context)", "Opus 5 (1M context)"]) : null,
+    task: hash(), context: Math.random() < 0.5 ? hash() : null, refs: [],
   };
 }).sort((a, b) => a.at.localeCompare(b.at));
 const since = args[args.indexOf("--since") + 1];
-console.log(JSON.stringify({ schema: "urb-events/1", since, until: new Date().toISOString(), events }, null, 2));
+console.log(JSON.stringify({ schema: "urb-events/2", since, until: new Date().toISOString(), events }, null, 2));
 
 export {};

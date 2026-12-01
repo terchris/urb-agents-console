@@ -5,9 +5,13 @@ import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import type { Event } from "./event";
 import { MemoryStore, PgStore, type WritableStore } from "./store";
 
+// A default task hash derived from the event id: distinct ids get distinct tasks, so tests about
+// something other than task grouping don't have to think about it; one that does overrides it.
+const taskFor = (id: string) => Bun.hash(id).toString(16).padStart(24, "0").slice(0, 24);
+
 const ev = (id: string, at: string, over: Partial<Event> = {}): Event => ({
   id, at, kind: "replied", from: "ops-dev", to: "marketing", by: null, state: "done",
-  provider: "claude-code:cli", model: "claude-opus-5-5", ...over,
+  provider: "claude-code:cli", model: "claude-opus-5-5", task: taskFor(id), context: null, refs: [], ...over,
 });
 
 const url = process.env.TEST_DATABASE_URL;
@@ -146,6 +150,36 @@ for (const [name, make] of stores) {
       await s.collect([ev("old", "2026-06-01T00:00:00.000Z"), ev("new", "2026-09-28T00:00:00.000Z")], null);
       expect(await s.prune(new Date("2026-07-01T00:00:00Z"))).toBe(1);
       expect((await s.readEvents({ limit: 10 })).map((e) => e.id)).toEqual(["new"]);
+    });
+
+    test("taskStats: one task can carry many replies, grouped by task, only over tasks closed in the window", async () => {
+      const taskA = "a".repeat(24), taskB = "b".repeat(24), taskC = "c".repeat(24);
+      await s.collect([
+        // task A: opened, two replies, closed — 2 replies before close
+        ev("a1", "2026-09-28T07:00:00.000Z", { kind: "opened", task: taskA }),
+        ev("a2", "2026-09-28T07:01:00.000Z", { kind: "replied", task: taskA }),
+        ev("a3", "2026-09-28T07:02:00.000Z", { kind: "replied", task: taskA }),
+        ev("a4", "2026-09-28T07:03:00.000Z", { kind: "closed", task: taskA }),
+        // task B: opened, six replies, closed — the busiest
+        ev("b1", "2026-09-28T07:00:00.000Z", { kind: "opened", task: taskB }),
+        ...Array.from({ length: 6 }, (_, i) => ev(`b${i + 2}`, `2026-09-28T07:0${i + 1}:30.000Z`, { kind: "replied", task: taskB })),
+        ev("b8", "2026-09-28T07:10:00.000Z", { kind: "closed", task: taskB }),
+        // task C: opened and replied, never closed — counts towards tasks, not towards closed/replies
+        ev("c1", "2026-09-28T07:00:00.000Z", { kind: "opened", task: taskC }),
+        ev("c2", "2026-09-28T07:01:00.000Z", { kind: "replied", task: taskC }),
+        // a row with no task at all (as if collected under schema 1) — counts towards nothing here
+        ev("x1", "2026-09-28T07:00:00.000Z", { kind: "opened", task: null }),
+      ], null);
+      expect(await s.taskStats(new Date("2026-09-28T00:00:00Z"))).toEqual({
+        tasks: 3, closed: 2, meanReplies: 4, medianReplies: 4, maxReplies: 6,
+      });
+    });
+
+    test("taskStats: no closed task in the window answers with null, not a number nothing backs", async () => {
+      await s.collect([ev("a1", "2026-09-28T07:00:00.000Z", { kind: "opened" })], null);
+      expect(await s.taskStats(new Date("2026-09-28T00:00:00Z"))).toEqual({
+        tasks: 1, closed: 0, meanReplies: null, medianReplies: null, maxReplies: null,
+      });
     });
 
     test("earliest is the oldest event's time, null with none, and rolls forward after a prune", async () => {

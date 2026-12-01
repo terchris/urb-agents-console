@@ -16,11 +16,11 @@ import type { Event } from "./event";
 import { WINDOW_KEYS, windowPhrase, type Window } from "./api";
 import type { Laid } from "./network";
 import { Focus, NetworkSvg, NetworkTable, TopPairs, type Href } from "./network-view";
-import { activeNow, AgentPicker, Histogram, Inventory, ProfilePanel, Sparkline, Summary, summary } from "./insight-view";
+import { activeNow, AgentPicker, Histogram, Inventory, ProfilePanel, Sparkline, Summary, summary, TaskCard } from "./insight-view";
 import { CSS, FONTS, THEME_HEAD } from "./design";
 import { RHYTHM_CSS, RhythmView, type Rhythm } from "./rhythm-view";
 import type { Profile } from "./directory";
-import type { AgentSummary } from "./store";
+import type { AgentSummary, TaskStats } from "./store";
 import { ZONE } from "./time";
 
 export const PAGE_SIZE = 100;
@@ -142,6 +142,10 @@ export type LiveProps = View & {
   since: string;
   /** When the collector last completed a run against the bus, or null if it never has. */
   collectedAt: string | null;
+  /** How many replies a task gets before it closes (#1673 part C, schema 2). Null when paged
+   *  (an older page shows the same stats as "now" would, which is misleading on a page about a
+   *  specific moment, so it is left out there rather than shown stale). */
+  tasks: TaskStats | null;
 };
 
 /** An agent's face: marketing's avatar where there is one, else its initials on a neutral disc. */
@@ -292,6 +296,7 @@ export const Live: FC<LiveProps> = (p) => {
         {p.paged ? null : <RightNow events={p.events} now={p.now} profiles={p.profiles} />}
         {p.paged ? null : <RhythmView r={p.rhythm} agent={p.agent} href={href} />}
         {p.paged ? null : <Inventory agents={p.agents} network={p.network} rhythm={p.rhythm} now={p.now} window={p.window} agent={p.agent} href={href} profiles={p.profiles} />}
+        {p.paged || !p.tasks ? null : <TaskCard stats={p.tasks} window={p.window} />}
         <Timeline events={p.events} now={p.now} next={p.next} href={href} agent={p.agent} rhythm={p.rhythm} paged={p.paged} profiles={p.profiles} />
       </div>
     </div>

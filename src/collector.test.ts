@@ -5,12 +5,16 @@ import { MemoryStore, type WritableStore } from "./store";
 
 const collectOnce = (s: WritableStore, urb: Urb) => collectWith(s, urb, SNAPSHOT);
 
+// A default task hash derived from the event id: distinct ids get distinct tasks, so tests about
+// something other than task grouping don't have to think about it; one that does overrides it.
+const taskFor = (id: string) => Bun.hash(id).toString(16).padStart(24, "0").slice(0, 24);
+
 const row = (id: string, at: string, over: Record<string, unknown> = {}) => ({
   id, at, kind: "replied", from: "ops-dev", to: "marketing", by: "marketing", state: "done",
-  provider: "claude-code:cli", model: "claude-opus-5-5", ...over,
+  provider: "claude-code:cli", model: "claude-opus-5-5", task: taskFor(id), context: null, refs: [], ...over,
 });
 const urbOf = (rows: unknown[], until?: string): Urb => async (since) =>
-  JSON.stringify({ schema: "urb-events/1", since, ...(until ? { until } : {}), events: rows }, null, 2);
+  JSON.stringify({ schema: "urb-events/2", since, ...(until ? { until } : {}), events: rows }, null, 2);
 
 test("the first run asks as far back as retention keeps anyway; later runs overlap the mark by 10 minutes", () => {
   const now = Date.parse("2026-09-28T08:00:00Z");
@@ -60,7 +64,7 @@ test("until moves the mark even through a quiet window, so the next window stays
 test("a changed schema is refused and the mark kept", async () => {
   const s = new MemoryStore();
   await collectOnce(s, urbOf([row("a", "2026-09-28T07:00:00Z")]));
-  await expect(collectOnce(s, async () => JSON.stringify({ schema: "urb-events/2", events: [] }))).rejects.toThrow(/schema/);
+  await expect(collectOnce(s, async () => JSON.stringify({ schema: "urb-events/1", events: [] }))).rejects.toThrow(/schema/);
   expect((await s.getMark())?.toISOString()).toBe("2026-09-28T07:00:00.000Z");
 });
 
@@ -75,8 +79,8 @@ test("prune keeps the retention period", async () => {
   const s = new MemoryStore();
   await s.collect([], null);
   s.events.push(
-    { id: "old", at: "2026-06-01T00:00:00.000Z", kind: "opened", from: "ops", to: "imac", by: null, state: null, provider: null, model: null },
-    { id: "new", at: "2026-09-01T00:00:00.000Z", kind: "opened", from: "ops", to: "imac", by: null, state: null, provider: null, model: null },
+    { id: "old", at: "2026-06-01T00:00:00.000Z", kind: "opened", from: "ops", to: "imac", by: null, state: null, provider: null, model: null, task: taskFor("old"), context: null, refs: [] },
+    { id: "new", at: "2026-09-01T00:00:00.000Z", kind: "opened", from: "ops", to: "imac", by: null, state: null, provider: null, model: null, task: taskFor("new"), context: null, refs: [] },
   );
   expect(await prune(s, 90, new Date("2026-09-28T00:00:00Z"))).toBe(1);
   expect(s.events.map((e) => e.id)).toEqual(["new"]);

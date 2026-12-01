@@ -30,6 +30,9 @@ const EventSchema = z
     state: z.string().nullable().openapi({ description: "The task's new state, where the event set one", example: "done" }),
     provider: z.string().nullable().openapi({ description: "From the speaker stamp; null for a label move or before urb 0.5.43", example: "claude-code:cli" }),
     model: z.string().nullable().openapi({ example: "claude-opus-5-5" }),
+    task: z.string().nullable().openapi({ description: "A keyed hash of the task, the same on every event of it. Null only on a row collected before schema 2 (#1673)" }),
+    context: z.string().nullable().openapi({ description: "A keyed hash of the task's initiative, or null" }),
+    refs: z.array(z.string()).openapi({ description: "Task hashes of the tasks this one's refs: names" }),
   })
   .strict()
   .openapi("Event");
@@ -189,6 +192,31 @@ const agentsRoute = createRoute({
   },
 });
 
+const TaskStatsPage = z
+  .object({
+    schema: z.literal(SCHEMA),
+    window: z.enum(WINDOW_KEYS),
+    since: z.string().datetime(),
+    tasks: z.number().int().openapi({ description: "Distinct tasks (schema 2's task hash, #1673) with any event in the window" }),
+    closed: z.number().int().openapi({ description: "Of those, the ones with a closed event in the window" }),
+    meanReplies: z.number().nullable().openapi({ description: "Mean replies on a task before it closed; null if none closed in the window" }),
+    medianReplies: z.number().nullable(),
+    maxReplies: z.number().int().nullable().openapi({ description: "The most replies seen on one task before it closed" }),
+    note: z.string().optional(),
+  })
+  .openapi("TaskStats");
+
+const tasksRoute = createRoute({
+  method: "get",
+  path: "/tasks",
+  summary: "One task can carry many replies: how many it typically gets before it closes, over a window",
+  request: { query: z.object({ window: WindowParam }) },
+  responses: {
+    200: { description: "Task counts and the reply distribution over tasks closed in the window", content: { "application/json": { schema: TaskStatsPage } } },
+    400: { description: "A query parameter is not valid", content: { "application/json": { schema: Problem } } },
+  },
+});
+
 export function createApi(store: Store, note?: string) {
   const api = new OpenAPIHono({
     // A bad query answers with one short sentence, not Zod's issue tree.
@@ -235,6 +263,13 @@ export function createApi(store: Store, note?: string) {
     const since = new Date(Date.now() - 86_400_000);
     c.header("Cache-Control", CACHE);
     return c.json({ schema: SCHEMA, since: since.toISOString(), agents: await store.agents(since), ...(note ? { note } : {}) }, 200);
+  });
+
+  api.openapi(tasksRoute, async (c) => {
+    const { window } = c.req.valid("query");
+    const since = await sinceFor(window, store, Date.now());
+    c.header("Cache-Control", CACHE);
+    return c.json({ schema: SCHEMA, window, since: since.toISOString(), ...(await store.taskStats(since)), ...(note ? { note } : {}) }, 200);
   });
 
   api.doc31("/openapi.json", {

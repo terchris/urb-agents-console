@@ -29,6 +29,18 @@ export type Network = { nodes: Node[]; links: Link[] };
 
 export type ReadOpts = { before?: Cursor; limit: number; agent?: string };
 
+// One task can carry many replies (#1673 part C, schema 2): grouped by `task`, over tasks with a
+// `closed` event in the window. `null` fields mean no closed task with a task hash fell in the
+// window — not zero, which would claim a number nothing backs.
+export type TaskStats = {
+  tasks: number; // distinct task hashes with any event in the window (events with no hash — a
+  // row collected under schema 1 — count towards nothing here, since there is no task to group by)
+  closed: number; // of those, the ones with a closed event in the window
+  meanReplies: number | null;
+  medianReplies: number | null;
+  maxReplies: number | null;
+};
+
 // Events counted into fixed-size time buckets from `origin`: the fleet's total per bucket, and each
 // agent's involvement (as sender, recipient or replier; an event counts once per agent).
 export type ActivityOpts = { origin: number; size: number; count: number };
@@ -49,6 +61,8 @@ export interface Store {
   lastCollected(): Promise<Date | null>;
   /** The oldest event's time, or null if there are none. Rolls forward as `prune` deletes rows. */
   earliest(): Promise<Date | null>;
+  /** How many replies a task gets, grouped by `task`, over tasks closed in the window. */
+  taskStats(since: Date): Promise<TaskStats>;
 }
 
 export interface WritableStore extends Store {
@@ -82,7 +96,7 @@ export class PgStore implements WritableStore {
         : sql`(at, id) < (${before.at}::timestamptz, ${before.id})`;
     const who = agent === undefined ? sql`true` : sql`(from_id = ${agent} OR to_id = ${agent} OR by_id = ${agent})`;
     const rows = await sql`
-      SELECT id, at, kind, from_id, to_id, by_id, state, provider, model
+      SELECT id, at, kind, from_id, to_id, by_id, state, provider, model, task, context, refs
       FROM events WHERE ${older} AND ${who}
       ORDER BY at DESC, id DESC
       LIMIT ${limit}`;
@@ -169,6 +183,28 @@ export class PgStore implements WritableStore {
     return row.n as number;
   }
 
+  async taskStats(since: Date): Promise<TaskStats> {
+    const sql = this.sql;
+    const [[tasks], [closed]] = await Promise.all([
+      sql`SELECT count(DISTINCT task)::int AS n FROM events WHERE task IS NOT NULL AND at >= ${since}`,
+      sql`
+        WITH t AS (
+          SELECT task, count(*) FILTER (WHERE kind = 'replied') AS replies
+          FROM events WHERE task IS NOT NULL AND at >= ${since}
+          GROUP BY task HAVING bool_or(kind = 'closed')
+        )
+        SELECT count(*)::int AS n, avg(replies)::float AS mean,
+               percentile_cont(0.5) WITHIN GROUP (ORDER BY replies)::float AS median, max(replies)::int AS max
+        FROM t`,
+    ]);
+    return {
+      tasks: tasks.n as number, closed: closed.n as number,
+      meanReplies: (closed.mean as number | null) ?? null,
+      medianReplies: (closed.median as number | null) ?? null,
+      maxReplies: (closed.max as number | null) ?? null,
+    };
+  }
+
   async lastCollected(): Promise<Date | null> {
     const [row] = await this.sql`SELECT ran FROM collector_mark WHERE name = ${MARK}`;
     return row ? (row.ran as Date) : null;
@@ -186,6 +222,8 @@ export class PgStore implements WritableStore {
         const rows = events.map((e) => ({
           id: e.id, at: e.at, kind: e.kind, from_id: e.from, to_id: e.to, by_id: e.by,
           state: e.state, provider: e.provider, model: e.model,
+          task: e.task, context: e.context, refs: JSON.stringify(e.refs), // refs: JSON text, not a
+          // native array column — nothing here needs a SQL array operator on it
         }));
         const done = await tx`INSERT INTO events ${tx(rows)} ON CONFLICT (id) DO NOTHING RETURNING id`;
         inserted = done.length;
@@ -271,6 +309,9 @@ function toEvent(r: Record<string, unknown>): Event {
     state: (r.state as string | null) ?? null,
     provider: (r.provider as string | null) ?? null,
     model: (r.model as string | null) ?? null,
+    task: (r.task as string | null) ?? null,
+    context: (r.context as string | null) ?? null,
+    refs: r.refs ? (JSON.parse(r.refs as string) as string[]) : [],
   };
 }
 
@@ -364,6 +405,28 @@ export class MemoryStore implements WritableStore {
 
   async count(since: Date): Promise<number> {
     return this.events.filter((e) => e.at >= since.toISOString()).length;
+  }
+
+  async taskStats(since: Date): Promise<TaskStats> {
+    const sinceIso = since.toISOString();
+    const replies = new Map<string, number>();
+    const closed = new Set<string>();
+    for (const e of this.events) {
+      if (e.task === null || e.at < sinceIso) continue;
+      if (!replies.has(e.task)) replies.set(e.task, 0);
+      if (e.kind === "replied") replies.set(e.task, replies.get(e.task)! + 1);
+      if (e.kind === "closed") closed.add(e.task);
+    }
+    const closedReplies = [...closed].map((task) => replies.get(task) ?? 0).sort((a, b) => a - b);
+    const n = closedReplies.length;
+    const mid = Math.floor(n / 2);
+    return {
+      tasks: replies.size,
+      closed: n,
+      meanReplies: n ? closedReplies.reduce((a, b) => a + b, 0) / n : null,
+      medianReplies: n ? (n % 2 ? closedReplies[mid]! : (closedReplies[mid - 1]! + closedReplies[mid]!) / 2) : null,
+      maxReplies: n ? closedReplies[n - 1]! : null,
+    };
   }
 
   ran: Date | null = null;

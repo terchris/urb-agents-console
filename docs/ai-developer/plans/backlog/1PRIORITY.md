@@ -19,19 +19,21 @@ Fleet work is on the bus in `terchris/urb-agents` — `~/.local/bin/urb inbox --
 
 ## Do next — mine, unblocked
 
-**PLAN-001 is done** (moved to [`completed/`](../completed/PLAN-001-phase1-fleet-live.md), 2026-12-01): the collector is live, `api-fleet.urbalurba.com/v1/events` and `/v1/agents` serve real rows, `fleet.urbalurba.com`'s pill says Live, and marketing was told (#2237). Nothing of mine is unblocked right now.
+**PLAN-001 is done** (moved to [`completed/`](../completed/PLAN-001-phase1-fleet-live.md), 2026-12-01): the collector is live, `api-fleet.urbalurba.com/v1/events` and `/v1/agents` serve real rows, `fleet.urbalurba.com`'s pill says Live, and marketing was told (#2237).
 
 | # | What | Why this one |
 |---|---|---|
 | **1** | [PLAN-006](../active/PLAN-006-design.md): the redesign (dashboard look, computer and phone, light and dark), together with PLAN-005. **Live 2026-09-29** | Terje: "it must look great" |
 | **1b** | [PLAN-005](../active/PLAN-005-marketing-directory.md): marketing's `named` is the one naming list; avatars, roles, pages and her description as a profile panel (#1687, #1689). **Live 2026-09-29**. Told marketing the collector is live, 2026-12-01 (#2237) | Terje: "use marketing's named list, and build the avatars" |
 | **2** | [PLAN-003](../active/PLAN-003-rhythm-view.md): the rhythm view and `/v1/activity`. **Live 2026-09-28** | Defined for phase 1 in the fleet's investigation (activity per hour) |
+| **3** | Schema 2 (#1673 part C, Terje 2026-12-01: "build C"): `urb events --schema 2` carries a task/context/refs hash on every event. Built: `/v1/tasks`, the "How many replies before a task closes" card, the `events` table's three new columns. Pushed, not yet watched live | It is the console's own answer to "how many replies does an issue normally get before it is closed" |
+| **4** | `#2247`: the full-retention backfill is stuck in a SIGTERM loop (collector's own timeout too short for a cold read this large). A fix is pushed (`URB_TIMEOUT_SECONDS`, bigger pod limits); not yet confirmed working live, and it should now land together with schema 2 so the whole backfilled history comes in task-hashed from the start | Was about to redo the same backfill twice otherwise |
 
 ## Waiting on someone — ordered by what it unblocks
 
 | What | Who | Since | Unblocks |
 |---|---|---|---|
-| **Purpose and structure on the bus** (a `purpose:` vocabulary, routine `context_id`, and `urb events` carrying keyed task/context/refs hashes). Proposed as Terje's wish, **for evaluation, not build** (#1673). It decides how far the page can show *how agents cooperate* | urb-agents-maintainer evaluates, then Terje decides | 2026-09-28 | views 2 and 3 of the page |
+| **Purpose on each task** (a `purpose:` vocabulary; #1673 part A). Not built: "the only part that puts a choice on every sender for every task," per urb-agents-maintainer's #2253 answer — Terje's to decide separately, if he wants it at all | Terje | 2026-12-01 | a `purpose` label on the page, beyond what schema 2 already gives (task grouping, not task meaning) |
 | **Declarative provisioning for all UIS services** (#1695, evaluated as UIS `INVESTIGATE-provisioning-declaration`, 1.6.165): right shape, still L. The order is item 3 (retract services without handlers), item 4 (named per-app Secrets), then the provisioner. **Settled from the UIS repo (#1737):** the Postgres superuser password is already written into four namespaces (unity-catalog, openmetadata, nextcloud, authentik), so the provisioner is a workflow improvement today and a security improvement only after item 4. Write-up: UIS PR #515, Terje's call | Terje (with imac) | 2026-09-29 | whether the design protects anything today |
 | **Decide on #1677's recommendations** (tor-agent, evaluated; UIS 1.6.163): `uis configure` stays the seam for the database; the app *names* the Secrets it expects and the platform refuses, naming any that are missing (item 4); given secrets stay out of git (Sealed Secrets and SOPS break Principle 0, the laptop, rather than secrecy) | Terje | 2026-09-28 | the general policy, beyond this app's own Secret (already created, see below) |
 

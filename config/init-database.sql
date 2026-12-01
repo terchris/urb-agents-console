@@ -8,7 +8,7 @@
 -- Every statement is idempotent, so re-running it is safe: re-run it when this file changes.
 -- Check the result with \dt in the database, never by the exit code alone.
 --
--- One row per `urb events` row, in the contract's shape (urb 0.5.48, "urb-events/1") and no wider.
+-- One row per `urb events` row, in the contract's shape (urb 0.6.9, "urb-events/2") and no wider.
 -- `from_id` / `to_id` are the task's sender and recipient; `by_id` is who acted, where the bus says.
 -- Each holds an allowlisted id or 'others' (src/allowlist.ts): an id that is not on the allowlist
 -- is folded before the row is written, so it never reaches this table.
@@ -26,10 +26,20 @@ CREATE TABLE IF NOT EXISTS events (
     state      TEXT,
     provider   TEXT,                            -- null: a label move, or written before urb 0.5.43
     model      TEXT,
+    task       TEXT,                            -- schema 2 (#1673 part C): a keyed hash of the task, the same on every event of it. Null on a row collected under schema 1
+    context    TEXT,                            -- schema 2: a keyed hash of the task's initiative, or null
+    refs       TEXT,                            -- schema 2: a JSON array of task hashes (not a native array column — nothing here needs SQL array operators, and it keeps the driver's value binding simple). Null on a schema-1 row, '[]' when the task has no refs
     collected  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- Added 2026-12-01 (#1673 part C, schema 2): a table that may already exist without these columns.
+-- ADD COLUMN IF NOT EXISTS makes this safe to re-run against the live database (check with \d events).
+ALTER TABLE events ADD COLUMN IF NOT EXISTS task TEXT;
+ALTER TABLE events ADD COLUMN IF NOT EXISTS context TEXT;
+ALTER TABLE events ADD COLUMN IF NOT EXISTS refs TEXT;
+
 CREATE INDEX IF NOT EXISTS events_at ON events (at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS events_task ON events (task) WHERE task IS NOT NULL;
 
 -- The last list of who may be named that the collector read from marketing's agents.json (#1687).
 -- Kept so a restart while marketing's site is down still has a list: the collector never names
