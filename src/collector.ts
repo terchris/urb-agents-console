@@ -122,7 +122,16 @@ async function main() {
   }
   const every = Number(process.env.COLLECT_INTERVAL_SECONDS ?? 60) * 1000;
   const retentionDays = Number(process.env.RETENTION_DAYS ?? DEFAULT_RETENTION_DAYS);
-  const urb = spawnUrb(process.env.URB_BIN ?? "urb", Math.max(every - 5_000, 10_000));
+  // Not tied to `every`: the loop only waits `every` ms AFTER a tick finishes (main's own while
+  // loop below), it never requires one to finish within that window. A first run (or one re-armed
+  // by clearing collector_mark) asks for the whole retention window in one `urb events` call, which
+  // genuinely takes minutes, not seconds (urb-agents-maintainer: "a very long --since is simply
+  // slow, nothing more") — measured 2026-12-01 (#2247): under the old `every - 5s` (~55 s) timeout,
+  // every attempt was killed by OUR OWN SIGTERM before finishing, so the mark never advanced and it
+  // looped forever on the same oversized window. A single routine tick's small window finishes in
+  // seconds either way, so this only matters for the rare large read.
+  const urbTimeoutMs = Number(process.env.URB_TIMEOUT_SECONDS ?? 600) * 1000;
+  const urb = spawnUrb(process.env.URB_BIN ?? "urb", urbTimeoutMs);
   const selfUpdate = spawnSelfUpdate(process.env.URB_BIN ?? "urb", 30_000);
 
   let stopping = false;
