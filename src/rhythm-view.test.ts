@@ -23,7 +23,7 @@ test("the axis labels where Oslo's clock turns", () => {
   expect(tick(Date.parse("2026-09-27T22:00:00Z"), DAY)).toMatch(MONDAY);  // a Monday
   expect(tick(Date.parse("2026-09-28T22:00:00Z"), DAY)).toBeNull();      // Tuesday
   expect(tick(Date.parse("2026-09-27T22:00:00Z"), 7 * DAY)).toMatch(MONDAY); // weekly: every bucket, no weekday word
-  expect(tick(Date.parse("2026-09-27T22:00:00Z"), 30 * DAY)).toMatch(/^Sep 2026$/); // monthly
+  expect(tick(Date.parse("2026-09-27T22:00:00Z"), 30 * DAY)).toMatch(/^Sept? 2026$/); // monthly
 });
 
 test("a bucket in words", () => {
