@@ -76,8 +76,8 @@ These are mine. Where Terje has to confirm, it says so.
 - [x] 2.2 Failure: if `urb` exits non-zero or its output doesn't parse, log it, keep the mark, and try again on the next tick. The collector never exits over a bad run.
 - [x] 2.3 Daily prune (retention)
 - [x] 2.4 A fake `urb` (a script that prints fixture rows) for tests and local runs, selected with `URB_BIN`
-- [ ] 2.5 **Waiting on urb-agents-maintainer (#1662).** The collector needs the Linux `urb` of the release `fleet/cli-version` routes, checked against `SHA256SUMS` (contract 2). `terchris/urb-agents` is private, so the binary cannot go into this public image. Terje agreed (2026-09-28) that it comes in at pod start. How a pod then *follows* routing is unsolved fleet-wide: `huginn` has the same gap. #1662 proposes a candidate (an initContainer fetches and verifies; the collector exits when `fleet/cli-version` changes, and the restart fetches the new release) and asks for one fleet pattern. Nothing is built here until there is an answer.
-- [x] 2.6 `manifests/collector.yaml`: Deployment `fleet-collector`, `replicas: 1`, `strategy: Recreate`, command `bun run src/collector.ts`, pod label `app: fleet-collector` so `fleet-service` never selects it, and no Service. It is **not in `kustomization.yaml` yet**: every push deploys to imac, and it cannot start there until its Secrets and `urb` exist. `DATABASE_URL` comes from the Secret `urb-agents-console-db`, and the bus token from its own Secret. Both are referenced by name only.
+- [x] 2.5 **Answered by urb-agents-maintainer (#1662, closed via #2229, 2026-12-01; `docs/ops-host/pods.md` via `urb cat`).** An initContainer runs the repository's `host/pod/fetch-urb.sh` at pod start (fetches the routed release for the pod's CPU, checks it against `SHA256SUMS`, installs it into a shared `emptyDir` at `$HOME/.local/bin/urb`); the main container runs `urb self-update` about once an hour (`SELF_UPDATE_EVERY_MS` in `src/collector.ts`) to follow `fleet/cli-version` with no restart, since the collector starts `urb` anew every tick anyway. Built in `manifests/collector.yaml` and `src/collector.ts`. **Not yet measured in a real pod** (initContainer + mounted Secret + an x86_64 node) — the maintainer measured only a plain `debian:stable-slim` container; check `fsGroup`/emptyDir permissions first if it fails.
+- [x] 2.6 `manifests/collector.yaml`: Deployment `fleet-collector`, `replicas: 1`, `strategy: Recreate`, command `bun run src/collector.ts`, pod label `app: fleet-collector` so `fleet-service` never selects it, and no Service. It is **not in `kustomization.yaml` yet**: every push deploys to imac, and it cannot start there until its Secrets exist (`urb-agents-console-bus`: the bus token and `URB_EVENTS_KEY`, Terje — PLAN-001 5.2, the one thing left). `DATABASE_URL` comes from the Secret `urb-agents-console-db`, already live (#1676, #1738). The bus token and `URB_EVENTS_KEY` are referenced by name only.
 
 ### Validation
 
@@ -146,7 +146,7 @@ Events appear on `fleet.<domain>` within about two minutes of a bus action, and 
 
 ## Questions for urb-agents-maintainer (about `urb events`)
 
-Answered by the release: 1 (an object, pretty-printed), 2 (an ISO time works), 4 (`to` was never null in 307 rows; it stays nullable). Still open: 3 and 5.
+All five are answered, closed with #1651 on 2026-09-28: 1 (an object, pretty-printed), 2 (an ISO time works), 3 (no bound, so nothing is signalled — `urb events` pages to the end of the window), 4 (`to` was never null in 307 rows; it stays nullable), 5 (`GH_TOKEN`, then `GITHUB_TOKEN`, then `URB_BUS_TOKEN` as a file path).
 
 
 1. `--json`: one JSON array, or one object per line?

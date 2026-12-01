@@ -1,16 +1,24 @@
 # The collector: the same image as fleet-web, a different command. The only part of the console
 # that reads the bus (src/collector.ts).
 #
+# How urb gets into the pod and stays current (#1662, answered 2026-12-01, docs/ops-host/pods.md
+# via `urb cat`): an initContainer fetches it at pod start with the fetch-urb.sh script in
+# terchris/urb-agents, verified against SHA256SUMS; the main container runs `urb self-update`
+# about once an hour (src/collector.ts) to follow fleet/cli-version, needing no restart because
+# the collector starts `urb` anew every tick. Both containers share the emptyDir at $HOME so the
+# fetched binary lands where the main container looks for it.
+#
 # NOT YET IN kustomization.yaml, on purpose. Every push to main deploys to imac's cluster, and this
-# Deployment cannot start there yet. It waits on three things (PLAN-001 phase 5):
-#   - the Secret urb-agents-console-db (DATABASE_URL), from `uis configure postgresql`;
-#   - the read-only bus token as a Secret (Terje). The name and key below are placeholders until
-#     urb-agents-maintainer says which variable `urb` reads in a container (#1651, question 5);
-#   - URB_EVENTS_KEY, in the same Secret: `urb events --json` hashes task ids with it. It must stay
-#     the same forever; a new key gives every event a new id, so the overlap would store them twice;
-#     keep a copy OUTSIDE the cluster: UIS has no backups, and losing it re-keys everything (#1677);
-#   - how `urb` itself gets into the pod (PLAN-001 2.5, Terje). Until then URB_BIN points at a
-#     binary that does not exist, and each tick logs "collect failed; mark kept".
+# Deployment cannot start there yet. It still waits on the Secret urb-agents-console-bus (Terje,
+# PLAN-001 5.2): a read-only bus token (key: token) and URB_EVENTS_KEY (key: events-key, >=16
+# characters, never rotated — `urb events --json` hashes task ids with it; keep a copy OUTSIDE the
+# cluster, UIS has no backups and losing it re-keys everything stored, #1677) and
+# urb-agents-console-db (DATABASE_URL, from `uis configure postgresql`, already live per #1676/#1738).
+#
+# The fsGroup below assumes the image's `bun` user is uid/gid 1000 (the oven/bun default), so the
+# emptyDir is group-writable by it. Unverified in a real pod (the maintainer's #2229 answer
+# measured the fetch in a plain container, not a Kubernetes pod with an initContainer) — check this
+# first if the collector's init step fails with a permission error.
 #
 # Exactly one replica, and Recreate, so two collectors never run side by side. Two would be
 # harmless to the rows (the primary key), but not to the fleet's GitHub rate limit.
@@ -33,6 +41,31 @@ spec:
       labels:
         app: fleet-collector
     spec:
+      securityContext:
+        fsGroup: 1000
+      volumes:
+        - name: urb-home
+          emptyDir: {}
+      initContainers:
+        - name: fetch-urb
+          image: ghcr.io/terchris/urb-agents-console:fee4c41-20261201100018
+          command:
+            - sh
+            - -c
+            - |
+              curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github.raw" \
+                "https://api.github.com/repos/terchris/urb-agents/contents/host/pod/fetch-urb.sh" | sh
+          env:
+            - name: HOME
+              value: /home/collector
+            - name: GH_TOKEN
+              valueFrom:
+                secretKeyRef: { name: urb-agents-console-bus, key: token }
+          volumeMounts:
+            - { name: urb-home, mountPath: /home/collector }
+          resources:
+            requests: { cpu: "10m", memory: "32Mi" }
+            limits: { cpu: "200m", memory: "64Mi" }
       containers:
         - name: collector
           image: ghcr.io/terchris/urb-agents-console:fee4c41-20261201100018
@@ -42,17 +75,23 @@ spec:
               value: "60"
             - name: RETENTION_DAYS
               value: "90"
+            - name: HOME
+              value: /home/collector
             - name: URB_BIN
-              value: /urb/urb
+              value: /home/collector/.local/bin/urb
+            - name: URB_AGENT_ID
+              value: urb-agents-console
             - name: DATABASE_URL
               valueFrom:
                 secretKeyRef: { name: urb-agents-console-db, key: DATABASE_URL }
-            - name: GH_TOKEN # placeholder: see the header
+            - name: GH_TOKEN
               valueFrom:
                 secretKeyRef: { name: urb-agents-console-bus, key: token }
             - name: URB_EVENTS_KEY # at least 16 characters; never rotated
               valueFrom:
                 secretKeyRef: { name: urb-agents-console-bus, key: events-key }
+          volumeMounts:
+            - { name: urb-home, mountPath: /home/collector }
           resources:
             requests: { cpu: "10m", memory: "48Mi" }
             limits: { cpu: "200m", memory: "128Mi" }

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { OTHERS, SNAPSHOT } from "./allowlist";
-import { collectOnce as collectWith, FIRST_WINDOW, OVERLAP_MS, prune, refreshNaming, sinceArg, spawnUrb, type Urb } from "./collector";
+import { collectOnce as collectWith, FIRST_WINDOW, OVERLAP_MS, prune, refreshNaming, sinceArg, spawnSelfUpdate, spawnUrb, type Urb } from "./collector";
 import { MemoryStore, type WritableStore } from "./store";
 
 const collectOnce = (s: WritableStore, urb: Urb) => collectWith(s, urb, SNAPSHOT);
@@ -111,6 +111,19 @@ test("spawnUrb throws with urb's own message when it exits non-zero", async () =
   process.env.FAKE_URB_FAIL = "1";
   try {
     await expect(spawnUrb(fake, 10_000)("24h")).rejects.toThrow(/exited 1: fake-urb: failing on purpose/);
+  } finally {
+    delete process.env.FAKE_URB_FAIL;
+  }
+});
+
+test("spawnSelfUpdate runs `urb self-update` and returns its output", async () => {
+  expect(await spawnSelfUpdate(fake, 10_000)()).toBe("already on cli-v0.6.7");
+});
+
+test("spawnSelfUpdate throws with urb's own message when it exits non-zero", async () => {
+  process.env.FAKE_URB_FAIL = "1";
+  try {
+    await expect(spawnSelfUpdate(fake, 10_000)()).rejects.toThrow(/exited 1: fake-urb: failing on purpose/);
   } finally {
     delete process.env.FAKE_URB_FAIL;
   }

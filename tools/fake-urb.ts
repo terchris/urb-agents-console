@@ -1,16 +1,26 @@
 #!/usr/bin/env bun
-// A stand-in for `urb events --since <x> --json` until the real one is released (#1651).
+// A stand-in for `urb events --since <x> --json` and `urb self-update`.
 // Run the collector against it with URB_BIN=tools/fake-urb.ts.
 //
 //   FAKE_URB_FILE=<path>   print this file instead (a fixture)
-//   FAKE_URB_FAIL=1        exit 1, as `urb` would when rate-limited
+//   FAKE_URB_FAIL=1        exit 1, as `urb` would when rate-limited or self-update fails
 //
 // Otherwise it prints a few events from the last minute in the shape urb 0.5.48 prints
 // ({ schema, since, until, events }), including ids that are not on the allowlist, so the fold can
 // be seen working.
 const args = process.argv.slice(2);
+
+if (args[0] === "self-update") {
+  if (process.env.FAKE_URB_FAIL === "1") {
+    console.error("fake-urb: failing on purpose (FAKE_URB_FAIL=1)");
+    process.exit(1);
+  }
+  console.log("already on cli-v0.6.7");
+  process.exit(0);
+}
+
 if (args[0] !== "events" || !args.includes("--since") || !args.includes("--json")) {
-  console.error("fake-urb: only `events --since <x> --json` is supported");
+  console.error("fake-urb: only `events --since <x> --json` and `self-update` are supported");
   process.exit(2);
 }
 if (process.env.FAKE_URB_FAIL === "1") {

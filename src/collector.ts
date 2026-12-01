@@ -1,14 +1,18 @@
 // The collector: the only part of the console that touches the bus, and only through `urb`.
 // One replica (manifests/collector.yaml). Every minute it runs `urb events --since <mark> --json`,
 // keeps what src/event.ts lets in, and inserts the rows and moves the mark in one transaction.
-// Once a day it deletes what is older than the retention period.
+// Once a day it deletes what is older than the retention period. About once an hour it runs
+// `urb self-update` so the pod follows `fleet/cli-version` without being restarted (docs/ops-host/
+// pods.md, #1662): the collector starts `urb` anew every tick, so the next tick after an update
+// already runs the new client.
 //
 // `urb events --json` needs URB_EVENTS_KEY (the task ids are keyed hashes). It reaches `urb`
 // through the environment; the collector never reads it.
 //
 // A bad run changes nothing: if `urb` fails or prints something that is not JSON, the mark stays
 // where it was and the next tick asks for the same window again. The collector never exits over a
-// bad run; the primary key makes asking twice harmless.
+// bad run; the primary key makes asking twice harmless. A failing self-update is the same: logged,
+// not fatal, and tried again next hour.
 import { setNamed } from "./allowlist";
 import { DIRECTORY_URL, fetchDirectory, sameList } from "./directory";
 import { parseEvents } from "./event";
@@ -57,6 +61,25 @@ export function spawnUrb(bin: string, timeoutMs: number): Urb {
   };
 }
 
+/** How often the collector runs `urb self-update` to follow `fleet/cli-version`. */
+export const SELF_UPDATE_EVERY_MS = 60 * 60_000;
+
+export type SelfUpdate = () => Promise<string>;
+
+export function spawnSelfUpdate(bin: string, timeoutMs: number): SelfUpdate {
+  return async () => {
+    const proc = Bun.spawn([bin, "self-update"], {
+      stdout: "pipe", stderr: "pipe", timeout: timeoutMs,
+      env: { ...process.env },
+    });
+    const [out, err, code] = await Promise.all([
+      new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited,
+    ]);
+    if (code !== 0) throw new Error(`urb self-update exited ${code}${proc.signalCode ? ` (${proc.signalCode})` : ""}: ${err.trim().slice(0, 300)}`);
+    return out.trim();
+  };
+}
+
 /** How often the collector re-reads marketing's list of who may be named. */
 export const NAMING_EVERY_MS = 60 * 60_000;
 
@@ -94,6 +117,7 @@ async function main() {
   const every = Number(process.env.COLLECT_INTERVAL_SECONDS ?? 60) * 1000;
   const retentionDays = Number(process.env.RETENTION_DAYS ?? 90);
   const urb = spawnUrb(process.env.URB_BIN ?? "urb", Math.max(every - 5_000, 10_000));
+  const selfUpdate = spawnSelfUpdate(process.env.URB_BIN ?? "urb", 30_000);
 
   let stopping = false;
   let wake: (() => void) | null = null;
@@ -105,7 +129,7 @@ async function main() {
   process.on("SIGINT", stop);
 
   log({ level: "info", msg: "collector started", everySeconds: every / 1000, retentionDays, naming: DIRECTORY_URL });
-  let lastPrune = 0, lastNaming = 0;
+  let lastPrune = 0, lastNaming = 0, lastSelfUpdate = 0;
   let named: ReadonlySet<string> | null = null;
   const load = async () => (await fetchDirectory()).named;
   while (!stopping) {
@@ -133,6 +157,15 @@ async function main() {
         lastPrune = Date.now();
       } catch (e) {
         log({ level: "error", msg: "prune failed", error: String(e) });
+      }
+    }
+    if (Date.now() - lastSelfUpdate > SELF_UPDATE_EVERY_MS) {
+      try {
+        log({ level: "info", msg: "self-update", out: await selfUpdate() });
+      } catch (e) {
+        log({ level: "error", msg: "self-update failed", error: String(e) });
+      } finally {
+        lastSelfUpdate = Date.now();
       }
     }
     await new Promise<void>((r) => {
