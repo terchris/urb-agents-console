@@ -24,7 +24,7 @@ spec:
     spec:
       containers:
         - name: web
-          image: ghcr.io/terchris/urb-agents-console:5b090f5-20260930035127
+          image: ghcr.io/terchris/urb-agents-console:fee4c41-20261201100018
           ports:
             - containerPort: 3000
           env:
