@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { OTHERS, SNAPSHOT } from "./allowlist";
-import { collectOnce as collectWith, FIRST_WINDOW, OVERLAP_MS, prune, refreshNaming, sinceArg, spawnSelfUpdate, spawnUrb, type Urb } from "./collector";
+import { collectOnce as collectWith, DEFAULT_RETENTION_DAYS, OVERLAP_MS, prune, refreshNaming, sinceArg, spawnSelfUpdate, spawnUrb, type Urb } from "./collector";
 import { MemoryStore, type WritableStore } from "./store";
 
 const collectOnce = (s: WritableStore, urb: Urb) => collectWith(s, urb, SNAPSHOT);
@@ -12,15 +12,19 @@ const row = (id: string, at: string, over: Record<string, unknown> = {}) => ({
 const urbOf = (rows: unknown[], until?: string): Urb => async (since) =>
   JSON.stringify({ schema: "urb-events/1", since, ...(until ? { until } : {}), events: rows }, null, 2);
 
-test("the first run asks for 24 hours; later runs overlap the mark by 10 minutes", () => {
-  expect(sinceArg(null)).toBe(FIRST_WINDOW);
+test("the first run asks as far back as retention keeps anyway; later runs overlap the mark by 10 minutes", () => {
+  const now = Date.parse("2026-09-28T08:00:00Z");
+  expect(sinceArg(null, now)).toBe(new Date(now - DEFAULT_RETENTION_DAYS * 86_400_000).toISOString());
+  expect(sinceArg(null, now, 30 * 86_400_000)).toBe(new Date(now - 30 * 86_400_000).toISOString()); // a non-default retention
   expect(sinceArg(new Date("2026-09-28T08:00:00Z"))).toBe(new Date(Date.parse("2026-09-28T08:00:00Z") - OVERLAP_MS).toISOString());
 });
 
 test("a run inserts, moves the mark to the newest event, and a re-run adds nothing", async () => {
   const s = new MemoryStore();
   const urb = urbOf([row("a", "2026-09-28T07:00:00Z"), row("b", "2026-09-28T07:05:00Z")]);
-  expect(await collectOnce(s, urb)).toMatchObject({ since: "24h", fetched: 2, inserted: 2, mark: "2026-09-28T07:05:00.000Z" });
+  const first = await collectOnce(s, urb);
+  expect(first).toMatchObject({ fetched: 2, inserted: 2, mark: "2026-09-28T07:05:00.000Z" });
+  expect(Date.now() - Date.parse(first.since)).toBeCloseTo(DEFAULT_RETENTION_DAYS * 86_400_000, -5); // ~90 days back, not a token 24h
   expect(await collectOnce(s, urb)).toMatchObject({ since: "2026-09-28T06:55:00.000Z", inserted: 0, mark: "2026-09-28T07:05:00.000Z" });
 });
 

@@ -22,19 +22,22 @@ import { PgStore, type WritableStore } from "./store";
 export type Urb = (since: string) => Promise<string>;
 
 // Ask for 10 minutes before the mark: GitHub can report an event after later ones, and the
-// overlap catches it. First run: the last 24 hours.
+// overlap catches it. First run (no mark yet — a fresh database, or one whose mark was cleared to
+// force a re-backfill): as far back as retention keeps anyway, not a token 24 hours — a collector
+// that only looked back a day on day one left "all time" meaning "since yesterday" for the next
+// 90 days, which is not what retention promises.
 export const OVERLAP_MS = 10 * 60_000;
-export const FIRST_WINDOW = "24h";
+export const DEFAULT_RETENTION_DAYS = 90;
 
-export function sinceArg(mark: Date | null): string {
-  return mark ? new Date(mark.getTime() - OVERLAP_MS).toISOString() : FIRST_WINDOW;
+export function sinceArg(mark: Date | null, now: number = Date.now(), firstWindowMs: number = DEFAULT_RETENTION_DAYS * 86_400_000): string {
+  return mark ? new Date(mark.getTime() - OVERLAP_MS).toISOString() : new Date(now - firstWindowMs).toISOString();
 }
 
 export type Tick = { since: string; fetched: number; inserted: number; dropped: number; mark: string | null };
 
-export async function collectOnce(store: WritableStore, urb: Urb, named: ReadonlySet<string>): Promise<Tick> {
+export async function collectOnce(store: WritableStore, urb: Urb, named: ReadonlySet<string>, firstWindowMs: number = DEFAULT_RETENTION_DAYS * 86_400_000): Promise<Tick> {
   const old = await store.getMark();
-  const since = sinceArg(old);
+  const since = sinceArg(old, Date.now(), firstWindowMs);
   const { events, dropped, until } = parseEvents(await urb(since), named);
   // The next mark is the moment the read covered up to (`until`), so a quiet hour does not widen
   // the next window. Without one, the newest event seen. The store never moves the mark backwards.
@@ -146,7 +149,7 @@ async function main() {
     }
     if (named) {
       try {
-        log({ level: "info", msg: "collected", ...(await collectOnce(store, urb, named)) });
+        log({ level: "info", msg: "collected", ...(await collectOnce(store, urb, named, retentionDays * 86_400_000)) });
       } catch (e) {
         log({ level: "error", msg: "collect failed; mark kept", error: String(e) });
       }
