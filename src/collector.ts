@@ -24,10 +24,13 @@ export type Urb = (since: string) => Promise<string>;
 // Ask for 10 minutes before the mark: GitHub can report an event after later ones, and the
 // overlap catches it. First run (no mark yet — a fresh database, or one whose mark was cleared to
 // force a re-backfill): as far back as retention keeps anyway, not a token 24 hours — a collector
-// that only looked back a day on day one left "all time" meaning "since yesterday" for the next
-// 90 days, which is not what retention promises.
+// that only looked back a day on day one left "all time" meaning "since yesterday" until retention
+// ran out, which is not what retention promises.
 export const OVERLAP_MS = 10 * 60_000;
-export const DEFAULT_RETENTION_DAYS = 90;
+// manifests/collector.yaml sets RETENTION_DAYS explicitly; this is only the fallback for a run
+// without it (local dev, tests). ~10 years: the whole bus's history is ~1700 tasks, ~6750 replies
+// (urb stats, 2026-12-01), so there is nothing here large enough to need pruning.
+export const DEFAULT_RETENTION_DAYS = 3650;
 
 export function sinceArg(mark: Date | null, now: number = Date.now(), firstWindowMs: number = DEFAULT_RETENTION_DAYS * 86_400_000): string {
   return mark ? new Date(mark.getTime() - OVERLAP_MS).toISOString() : new Date(now - firstWindowMs).toISOString();
@@ -118,7 +121,7 @@ async function main() {
     process.exit(1);
   }
   const every = Number(process.env.COLLECT_INTERVAL_SECONDS ?? 60) * 1000;
-  const retentionDays = Number(process.env.RETENTION_DAYS ?? 90);
+  const retentionDays = Number(process.env.RETENTION_DAYS ?? DEFAULT_RETENTION_DAYS);
   const urb = spawnUrb(process.env.URB_BIN ?? "urb", Math.max(every - 5_000, 10_000));
   const selfUpdate = spawnSelfUpdate(process.env.URB_BIN ?? "urb", 30_000);
 

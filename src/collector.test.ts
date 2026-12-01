@@ -24,7 +24,7 @@ test("a run inserts, moves the mark to the newest event, and a re-run adds nothi
   const urb = urbOf([row("a", "2026-09-28T07:00:00Z"), row("b", "2026-09-28T07:05:00Z")]);
   const first = await collectOnce(s, urb);
   expect(first).toMatchObject({ fetched: 2, inserted: 2, mark: "2026-09-28T07:05:00.000Z" });
-  expect(Date.now() - Date.parse(first.since)).toBeCloseTo(DEFAULT_RETENTION_DAYS * 86_400_000, -5); // ~90 days back, not a token 24h
+  expect(Date.now() - Date.parse(first.since)).toBeCloseTo(DEFAULT_RETENTION_DAYS * 86_400_000, -5); // the full retention window back, not a token 24h
   expect(await collectOnce(s, urb)).toMatchObject({ since: "2026-09-28T06:55:00.000Z", inserted: 0, mark: "2026-09-28T07:05:00.000Z" });
 });
 
