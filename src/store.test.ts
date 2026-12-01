@@ -3,7 +3,7 @@
 import { SQL } from "bun";
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import type { Event } from "./event";
-import { MemoryStore, PgStore, type WritableStore } from "./store";
+import { INSERT_CHUNK, MemoryStore, PgStore, type WritableStore } from "./store";
 
 // A default task hash derived from the event id: distinct ids get distinct tasks, so tests about
 // something other than task grouping don't have to think about it; one that does overrides it.
@@ -40,6 +40,14 @@ for (const [name, make] of stores) {
       expect(await s.collect([ev("b", "2026-09-28T07:01:00.000Z"), ev("c", "2026-09-28T07:02:00.000Z")], new Date("2026-09-28T07:02:00Z"))).toBe(1);
       expect((await s.getMark())?.toISOString()).toBe("2026-09-28T07:02:00.000Z");
       expect((await s.readEvents({ limit: 10 })).map((e) => e.id)).toEqual(["c", "b", "a"]);
+    });
+
+    test("collect chunks a batch larger than one INSERT can hold (#2247: 65,535 query parameters)", async () => {
+      const n = INSERT_CHUNK + 5; // a full chunk plus a partial one, so the boundary is exercised
+      const rows = Array.from({ length: n }, (_, i) => ev(`e${i}`, new Date(Date.parse("2026-09-28T07:00:00Z") + i * 1000).toISOString()));
+      expect(await s.collect(rows, null)).toBe(n);
+      expect(await s.collect(rows, null)).toBe(0); // the same rows again, across the same chunk boundaries: none are new
+      expect(await s.count(new Date("2026-09-28T00:00:00Z"))).toBe(n);
     });
 
     test("the mark never moves backwards", async () => {

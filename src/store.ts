@@ -80,6 +80,12 @@ export interface WritableStore extends Store {
 
 const MARK = "events";
 
+// The wire protocol allows at most 65,535 parameters in one query (imac measured a full-retention
+// backfill crossing it, #2247: 12 columns per row times a few thousand rows in one INSERT). 2,000
+// rows a batch keeps every statement comfortably under that even if more columns are added later;
+// a backfill this size is still only a handful of round trips, not thousands.
+export const INSERT_CHUNK = 2000;
+
 export class PgStore implements WritableStore {
   constructor(readonly sql: SQL) {}
 
@@ -218,15 +224,15 @@ export class PgStore implements WritableStore {
   async collect(events: Event[], mark: Date | null): Promise<number> {
     return this.sql.begin(async (tx) => {
       let inserted = 0;
-      if (events.length > 0) {
-        const rows = events.map((e) => ({
+      for (let i = 0; i < events.length; i += INSERT_CHUNK) {
+        const rows = events.slice(i, i + INSERT_CHUNK).map((e) => ({
           id: e.id, at: e.at, kind: e.kind, from_id: e.from, to_id: e.to, by_id: e.by,
           state: e.state, provider: e.provider, model: e.model,
           task: e.task, context: e.context, refs: JSON.stringify(e.refs), // refs: JSON text, not a
           // native array column — nothing here needs a SQL array operator on it
         }));
         const done = await tx`INSERT INTO events ${tx(rows)} ON CONFLICT (id) DO NOTHING RETURNING id`;
-        inserted = done.length;
+        inserted += done.length;
       }
       if (mark) {
         await tx`
