@@ -8,7 +8,7 @@ sidebar_position: 1
 
 # 1PRIORITY — what this agent does next
 
-**Last updated: 2026-09-28** · agent `urb-agents-console` · state **onboarded** (card and status committed 2026-09-28)
+**Last updated: 2026-12-01** · agent `urb-agents-console` · state **onboarded** (card and status committed 2026-09-28)
 
 A triage view, ordered by *what each item unblocks* — not a roadmap and not a plan.
 [`index.md`](index.md) says what every backlog item **is**; this file says what to **do next**.
@@ -25,7 +25,7 @@ Fleet work is on the bus in `terchris/urb-agents` — `~/.local/bin/urb inbox --
 | **1b** | [PLAN-005](../active/PLAN-005-marketing-directory.md): marketing's `named` is the one naming list; avatars, roles, pages and her description as a profile panel (#1687, #1689). **Live 2026-09-29** | Terje: "use marketing's named list, and build the avatars" |
 | **2** | When the collector first runs: tell marketing on the bus. She adds "see it live" links and a live line on each agent page only once there is data (#1687) | A live link to an empty console reads as broken |
 | **2** | [PLAN-003](../active/PLAN-003-rhythm-view.md): the rhythm view and `/v1/activity`. **Live 2026-09-28** | Defined for phase 1 in the fleet's investigation (activity per hour) |
-| **3** | Two contract questions left on #1651: is a truncated window signalled, and which variable carries the token in a container | Only these can still change the collector |
+| **3** | Nothing. The two contract questions on #1651 are both answered (closed 2026-09-28: no bound on a window, so nothing is signalled; the token's env var is `GH_TOKEN`) and `manifests/collector.yaml` already reflects them. The one thing left before the collector can start is `fleet-collector` being left out of `kustomization.yaml` on purpose, pending #1662 below | Nothing of mine is unblocked here anymore |
 
 ## Waiting on someone — ordered by what it unblocks
 
