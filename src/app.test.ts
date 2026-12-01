@@ -78,6 +78,20 @@ test("network serves the pairs and nodes over a window, and refuses an unknown w
   expect((await app.request("/v1/events?agent=rc-eval")).status).toBe(400);
 });
 
+test("window=all goes back to the earliest event stored, not a fixed duration", async () => {
+  const now = Date.now();
+  const earliest = new Date(now - 10 * 86_400_000).toISOString();
+  const app = await withEvents([
+    ev("1", earliest, { kind: "opened", from: "atlas", to: "imac", by: null }),
+    ev("2", new Date(now - 60_000).toISOString(), { kind: "opened", from: "ops-dev", to: "imac", by: null }),
+  ]);
+  const all = await json(await app.request("/v1/network?window=all"));
+  expect(all.since).toBe(earliest);
+  expect(all.links).toHaveLength(2); // both pairs, unlike ?window=24h which would miss the 10-day-old one
+  const empty = await json(await createApp(new MemoryStore()).request("/v1/network?window=all"));
+  expect(Date.parse(empty.since)).toBeCloseTo(Date.now(), -2); // nothing stored: since falls back to now
+});
+
 test("activity serves one bucket per hour for 24h, the last holding now", async () => {
   const now = Date.now();
   const app = await withEvents([
@@ -92,6 +106,14 @@ test("activity serves one bucket per hour for 24h, the last holding now", async 
   expect(a.total[23]).toBe(1);
   expect(a.agents[0]).toEqual({ id: "imac", counts: expect.any(Array), events: 2 });
   expect((await json(await app.request("/v1/activity?window=30d"))).buckets).toHaveLength(30);
+});
+
+test("activity for window=all picks a bucket size from how far back the earliest event goes", async () => {
+  const now = Date.now();
+  const app = await withEvents([ev("1", new Date(now - 200 * 86_400_000).toISOString(), { kind: "opened", from: "ops-dev", to: "imac", by: null })]);
+  const a = await json(await app.request("/v1/activity?window=all"));
+  expect(a.bucket.size).toBe("30d"); // 200 days back: beyond the weekly threshold
+  expect(a.buckets.length).toBeLessThan(20); // never balloons into hundreds of columns
 });
 
 test("the API is read-only", async () => {
@@ -160,14 +182,29 @@ test("the page only says Live when the collector has run recently", async () => 
   const fresh = await (await createApp(s).request("/")).text();
   expect(fresh).toContain(NOT_COLLECTING); // a database, but the collector has never run
   expect(fresh).toContain('<span class="live-pill waiting"');
+  expect(fresh).toContain("Not fetched from GitHub yet"); // the freshness readout, same fact in its own words
   await s.collect([ev("1", new Date().toISOString())], new Date());
   const live = await (await createApp(s).request("/")).text();
   expect(live).not.toContain(NOT_COLLECTING);
   expect(live).toContain('<span class="live-dot"');
+  expect(live).toContain("Fetched from GitHub just now");
+  expect(live).toContain("Shown on this page just now");
   s.ran = new Date(Date.now() - 20 * 60_000);
   const old = await (await createApp(s).request("/")).text();
   expect(old).toContain("No events collected for 20 minutes");
   expect(old).toContain('<span class="live-pill waiting"');
+  expect(old).toContain("Fetched from GitHub 20 min ago"); // the two clocks disagree on purpose here
+});
+
+test("window=all is a fourth link in the picker, and its tile shows the actual start date, not a duration", async () => {
+  const earliest = new Date(Date.now() - 45 * 86_400_000).toISOString();
+  const app = await withEvents([ev("1", earliest, { kind: "opened", from: "ops-dev", to: "imac", by: null })]);
+  const html = await (await app.request("/?window=all")).text();
+  expect(html).toContain('href="/?window=all" aria-current="true"');
+  expect(html).toContain("Events · overall");
+  expect(html).not.toContain("Events · last"); // "all" never reads as a duration
+  const day = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Oslo", day: "numeric", month: "short", year: "numeric" }).format(new Date(earliest));
+  expect(html).toContain(`since ${day}`);
 });
 
 test("the page pages back without JavaScript, and a bad cursor goes home", async () => {

@@ -11,6 +11,7 @@
 // activity buckets. Nothing here reads anything new from the store.
 import type { FC } from "hono/jsx";
 import { named, OTHERS } from "./allowlist";
+import { windowPhrase, type Window } from "./api";
 import type { Event } from "./event";
 import { layoutOrder, type Laid } from "./network";
 import type { Href } from "./network-view";
@@ -32,23 +33,24 @@ function top<T>(xs: T[], v: (x: T) => number): T | undefined {
   return xs.reduce<T | undefined>((best, x) => (v(x) > 0 && (!best || v(x) > v(best)) ? x : best), undefined);
 }
 
-export type SummaryInput = { agents: AgentSummary[]; network: Laid; total: number; windowLabel: string; now: number; agent?: string };
+export type SummaryInput = { agents: AgentSummary[]; network: Laid; total: number; window: Window; now: number; agent?: string };
 
 /** The page's headline in words, from counts only. */
-export function summary({ agents, network, total, windowLabel, now, agent }: SummaryInput): string[] {
+export function summary({ agents, network, total, window, now, agent }: SummaryInput): string[] {
+  const period = windowPhrase(window).inLast; // "in the last 24 hours", or "overall" for "all"
   const active = [...activeNow(agents, now)];
   const activeLine = active.length
     ? `Active in the last 10 minutes: ${active.join(", ")}.`
     : "Nobody has been active in the last 10 minutes.";
-  if (total === 0) return [`Nothing on the bus in the last ${windowLabel}.`];
+  if (total === 0) return [`Nothing on the bus ${period}.`];
   const all = [...network.links, ...network.loops];
   if (agent) {
     const a = agents.find((x) => x.id === agent);
     const events = network.nodes.find((n) => n.id === agent)?.events ?? 0;
-    if (!a || events === 0) return [`${agent} took no part in anything in the last ${windowLabel}.`, activeLine];
+    if (!a || events === 0) return [`${agent} took no part in anything ${period}.`, activeLine];
     const from = top(all.filter((l) => l.to === agent && l.from !== agent), (l) => l.opened);
     const to = top(all.filter((l) => l.from === agent && l.to !== agent), (l) => l.opened);
-    const parts = [`${agent} took part in ${plural(events, "event")} in the last ${windowLabel}`];
+    const parts = [`${agent} took part in ${plural(events, "event")} ${period}`];
     if (a.opened) parts.push(`opened ${plural(a.opened, "task")}${to ? `, most for ${to.to} (${to.opened})` : ""}`);
     if (a.received) parts.push(`received ${a.received}${from ? `, most from ${from.from} (${from.opened})` : ""}`);
     if (a.replied) parts.push(`wrote ${plural(a.replied, "reply", "replies")}`);
@@ -66,7 +68,8 @@ export function summary({ agents, network, total, windowLabel, now, agent }: Sum
     replier && `wrote the most replies: ${replier.id} (${replier.replied})`,
   ].filter(Boolean);
   const taking = network.nodes.filter((n) => n.events > 0).length; // the layout places idle agents too
-  const lines = [`In the last ${windowLabel}: ${plural(total, "event")} between ${plural(taking, "agent")}.`];
+  const Period = period.charAt(0).toUpperCase() + period.slice(1); // "In the last 24 hours" / "Overall"
+  const lines = [`${Period}: ${plural(total, "event")} between ${plural(taking, "agent")}.`];
   if (bits.length) lines.push(`Who ${bits.join("; ")}.`);
   if (pair) lines.push(`The busiest connection was ${pair.from} → ${pair.to}, with ${plural(pair.events, "event")}.`);
   return [...lines, activeLine];
@@ -105,8 +108,8 @@ function ago(iso: string, now: number): string {
   return `${Math.floor(s / 86_400)} d ago`;
 }
 
-export const Inventory: FC<{ agents: AgentSummary[]; network: Laid; rhythm: Rhythm; now: number; windowLabel: string; agent?: string; href: Href; profiles?: ReadonlyMap<string, Profile> }> =
-  ({ agents, network, rhythm, now, windowLabel, agent, href, profiles }) => {
+export const Inventory: FC<{ agents: AgentSummary[]; network: Laid; rhythm: Rhythm; now: number; window: Window; agent?: string; href: Href; profiles?: ReadonlyMap<string, Profile> }> =
+  ({ agents, network, rhythm, now, window, agent, href, profiles }) => {
     const events = new Map(network.nodes.map((n) => [n.id, n.events]));
     const counts = new Map(rhythm.agents.map((a) => [a.id, a.counts]));
     const active = activeNow(agents, now);
@@ -114,7 +117,7 @@ export const Inventory: FC<{ agents: AgentSummary[]; network: Laid; rhythm: Rhyt
     const zeros = rhythm.total.map(() => 0);
     return (
       <section aria-labelledby="ag" class="card">
-        <div class="card-head"><h2 id="ag">Agents</h2><span class="sub">last {windowLabel}<span class="inv-hint"> · select a column to sort</span></span></div>
+        <div class="card-head"><h2 id="ag">Agents</h2><span class="sub">{windowPhrase(window).last}<span class="inv-hint"> · select a column to sort</span></span></div>
         {rows.length === 0 ? <p class="empty">Nobody has been active in this window.</p> : (
           <div class="inv-wrap"><table class="inv" data-sortable>
             <thead>
@@ -179,7 +182,7 @@ export const Histogram: FC<{ rhythm: Rhythm; events: Event[]; agent?: string; hr
     return (
       <nav class="histo" aria-label="Jump to a time">
         {rhythm.starts.map((t, i) => {
-          const tip = `${span(t, rhythm.size, rhythm.window)} · ${plural(counts[i]!, "event")}${shown(t) ? " · shown below" : ""}`;
+          const tip = `${span(t, rhythm.size)} · ${plural(counts[i]!, "event")}${shown(t) ? " · shown below" : ""}`;
           const to = i === last && !paged ? href({}) : href({ before: new Date(t + rhythm.size).toISOString() });
           return (
             <a href={to} class={shown(t) ? "on" : undefined} data-tip={tip} aria-label={tip}>

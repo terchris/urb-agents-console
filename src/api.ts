@@ -10,7 +10,7 @@ import { cors } from "hono/cors";
 import { named, OTHERS } from "./allowlist";
 import { KINDS, SCHEMA, type Event } from "./event";
 import type { Cursor, Store } from "./store";
-import { BUCKETS, bucketsFor, ZONE } from "./time";
+import { bucketCode, bucketsFor, ZONE } from "./time";
 
 const CACHE = "public, max-age=30";
 
@@ -67,19 +67,35 @@ const AgentsPage = z
 
 const Problem = z.object({ error: z.string() }).openapi("Problem");
 
-// The time windows the page and the API offer. Fixed, so a response is cacheable and a link is shareable.
+// The fixed time windows: ms is a constant duration, so a response is cacheable and a link is
+// shareable. "all" has no fixed duration — its lower bound is the earliest event still stored
+// (sinceFor), which rolls forward as the collector's retention prunes old rows.
 export const WINDOWS = { "24h": 86_400_000, "7d": 7 * 86_400_000, "30d": 30 * 86_400_000 } as const;
-export type Window = keyof typeof WINDOWS;
-const BUCKET_SIZE = { "24h": "1h", "7d": "6h", "30d": "1d" } as const satisfies Record<Window, string>;
-const WindowParam = z.enum(Object.keys(WINDOWS) as [Window, ...Window[]]).default("24h")
-  .openapi({ description: "How far back to look" });
+export type Window = keyof typeof WINDOWS | "all";
+export const WINDOW_KEYS = (Object.keys(WINDOWS) as string[]).concat("all") as [Window, ...Window[]];
+// The full phrase for every slot these windows are used in. Two shapes because existing prose
+// uses both ("Events · last 24 hours" vs "Nothing on the bus in the last 24 hours"); "all"
+// collapses both to "overall" rather than the nonsensical "last all time" / "in the last all time".
+export const WINDOW_LABEL: Record<Window, string> = { "24h": "24 hours", "7d": "7 days", "30d": "30 days", all: "all time" };
+export function windowPhrase(window: Window): { last: string; inLast: string } {
+  if (window === "all") return { last: "overall", inLast: "overall" };
+  return { last: `last ${WINDOW_LABEL[window]}`, inLast: `in the last ${WINDOW_LABEL[window]}` };
+}
+/** The window's lower bound: now minus a fixed duration, or (for "all") the earliest event still
+ *  stored — a single Postgres `min(at)`, so it costs nothing extra for the three fixed windows. */
+export async function sinceFor(window: Window, store: Store, now: number): Promise<Date> {
+  if (window === "all") return (await store.earliest()) ?? new Date(now);
+  return new Date(now - WINDOWS[window]);
+}
+const WindowParam = z.enum(WINDOW_KEYS).default("24h")
+  .openapi({ description: "How far back to look, or `all` for everything still stored" });
 const AgentParam = z.string().refine((v) => v === OTHERS || named().has(v), "not an agent this feed names")
   .openapi({ description: `A bus id the feed names, or \`${OTHERS}\``, example: "ops-dev" });
 
 const NetworkSchema = z
   .object({
     schema: z.literal(SCHEMA),
-    window: z.enum(Object.keys(WINDOWS) as [Window, ...Window[]]),
+    window: z.enum(WINDOW_KEYS),
     since: z.string().datetime(),
     nodes: z.array(z.object({
       id: Agent,
@@ -126,9 +142,9 @@ const eventsRoute = createRoute({
 const ActivitySchema = z
   .object({
     schema: z.literal(SCHEMA),
-    window: z.enum(Object.keys(WINDOWS) as [Window, ...Window[]]),
+    window: z.enum(WINDOW_KEYS),
     bucket: z.object({
-      size: z.enum(["1h", "6h", "1d"]),
+      size: z.enum(["1h", "6h", "1d", "7d", "30d"]),
       zone: z.string().openapi({ description: "Bucket edges sit on this zone's clock", example: "Europe/Oslo" }),
     }),
     buckets: z.array(z.string().datetime()).openapi({ description: "The start of each bucket, oldest first. The last one holds now." }),
@@ -145,7 +161,7 @@ const ActivitySchema = z
 const activityRoute = createRoute({
   method: "get",
   path: "/activity",
-  summary: "When the fleet works and rests: events per hour (24h), per 6 hours (7d) or per day (30d)",
+  summary: "When the fleet works and rests: events per hour (24h), per 6 hours (7d), per day (30d), or per day/week/month (all, chosen from how far back it goes)",
   request: { query: z.object({ window: WindowParam }) },
   responses: {
     200: { description: "Counts per bucket, for the fleet and per agent", content: { "application/json": { schema: ActivitySchema } } },
@@ -197,18 +213,20 @@ export function createApi(store: Store, note?: string) {
 
   api.openapi(networkRoute, async (c) => {
     const { window } = c.req.valid("query");
-    const since = new Date(Date.now() - WINDOWS[window]);
+    const since = await sinceFor(window, store, Date.now());
     c.header("Cache-Control", CACHE);
     return c.json({ schema: SCHEMA, window, since: since.toISOString(), ...(await store.network(since)), ...(note ? { note } : {}) }, 200);
   });
 
   api.openapi(activityRoute, async (c) => {
     const { window } = c.req.valid("query");
-    const { size, starts } = bucketsFor(window, Date.now());
+    const now = Date.now();
+    const since = await sinceFor(window, store, now);
+    const { size, starts } = bucketsFor(window, now, { since });
     const a = await store.activity({ origin: starts[0]!, size, count: starts.length });
     c.header("Cache-Control", CACHE);
     return c.json({
-      schema: SCHEMA, window, bucket: { size: BUCKET_SIZE[window], zone: ZONE },
+      schema: SCHEMA, window, bucket: { size: bucketCode(size), zone: ZONE },
       buckets: starts.map((t) => new Date(t).toISOString()), ...a, ...(note ? { note } : {}),
     }, 200);
   });

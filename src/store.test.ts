@@ -147,5 +147,13 @@ for (const [name, make] of stores) {
       expect(await s.prune(new Date("2026-07-01T00:00:00Z"))).toBe(1);
       expect((await s.readEvents({ limit: 10 })).map((e) => e.id)).toEqual(["new"]);
     });
+
+    test("earliest is the oldest event's time, null with none, and rolls forward after a prune", async () => {
+      expect(await s.earliest()).toBeNull();
+      await s.collect([ev("b", "2026-09-28T07:05:00.000Z"), ev("a", "2026-06-01T00:00:00.000Z")], null);
+      expect((await s.earliest())?.toISOString()).toBe("2026-06-01T00:00:00.000Z");
+      await s.prune(new Date("2026-07-01T00:00:00Z"));
+      expect((await s.earliest())?.toISOString()).toBe("2026-09-28T07:05:00.000Z");
+    });
   });
 }

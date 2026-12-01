@@ -77,6 +77,7 @@ a{color:var(--accent);text-underline-offset:2px}
 .hero h1{margin:0;font:600 clamp(1.6rem,3.6vw,2.2rem)/1.1 var(--display);letter-spacing:-.03em}
 .hero .lede{margin:.5rem 0 0;color:var(--muted);font-size:1.02rem;max-width:44rem}
 .note{margin:1rem 0 0;background:var(--surface);border:1px dashed var(--line);border-radius:12px;padding:.7rem .9rem;color:var(--muted);font-size:.9rem}
+.freshness{margin:14px 0 0;color:var(--faint);font-size:.78rem;cursor:help}
 .tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:20px 0 0}
 .tile{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);padding:14px 16px;min-width:0;display:flex;flex-direction:column;gap:6px}
 .tile .t-label{font-size:.76rem;font-weight:500;color:var(--muted)}

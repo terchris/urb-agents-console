@@ -7,18 +7,18 @@
 // before its database exists) it serves an empty feed and says why, rather than failing.
 import { Hono } from "hono";
 import { named, OTHERS } from "./allowlist";
-import { createApi, cursorOf, parseCursor, WINDOWS, type Window } from "./api";
+import { createApi, cursorOf, parseCursor, sinceFor, WINDOW_KEYS, type Window } from "./api";
 import { DirectoryCache } from "./directory";
 import { activeNow } from "./insight-view";
 import { BOX_COMPACT, layout } from "./network";
 import { bucketsFor } from "./time";
-import { Embed, Live, PAGE_SIZE, Page, type LiveProps } from "./page";
+import { COLLECTOR_INTERVAL_MS, Embed, Live, PAGE_SIZE, Page, type LiveProps } from "./page";
 import { MemoryStore, PgStore, type Cursor, type Store } from "./store";
 
 export const NO_DATABASE = "The collector is not running yet — no events are collected. See terchris/urb-agents-console.";
 export const NOT_COLLECTING = "The collector has not run yet — the database is ready, but no events have been collected.";
-/** The page says Live only if the collector completed a run this recently (it runs every minute). */
-export const LIVE_WITHIN_MS = 5 * 60_000;
+/** The page says Live only if the collector completed a run this recently. */
+export const LIVE_WITHIN_MS = 5 * COLLECTOR_INTERVAL_MS;
 export const stale = (ran: Date, now: number) =>
   `No events collected for ${Math.round((now - ran.getTime()) / 60_000)} minutes — the collector may be down.`;
 
@@ -41,25 +41,27 @@ export function createApp(store: Store, note?: string, dir: DirectoryCache = dir
     const agent = q("agent") || undefined; // the picker's "everyone" sends an empty value
     const before = q("before");
     const cursor = before ? parseCursor(before) : undefined;
-    const ok = w in WINDOWS && (agent === undefined || agent === OTHERS || named().has(agent)) && cursor !== null;
+    const ok = (WINDOW_KEYS as readonly string[]).includes(w) && (agent === undefined || agent === OTHERS || named().has(agent)) && cursor !== null;
     return ok ? { window: w as Window, agent, before: cursor ?? undefined } : null;
   };
 
   const live = async (v: { window: Window; agent?: string; before?: Cursor }): Promise<LiveProps> => {
     const now = Date.now();
-    const since = new Date(now - WINDOWS[v.window]);
-    const { size, starts } = bucketsFor(v.window, now);
-    const [events, agents, total, net, act] = await Promise.all([
+    const since = await sinceFor(v.window, store, now);
+    const { size, starts } = bucketsFor(v.window, now, { since });
+    const [events, agents, total, net, act, collectedAt] = await Promise.all([
       store.readEvents({ limit: PAGE_SIZE, before: v.before, agent: v.agent }),
       v.before ? Promise.resolve([]) : store.agents(since),
       v.before ? Promise.resolve(0) : store.count(since),
       v.before ? Promise.resolve({ nodes: [], links: [] }) : store.network(since),
       store.activity({ origin: starts[0]!, size, count: starts.length }), // the timeline's histogram needs it on older pages too
+      store.lastCollected(), // the freshness readout: when the bus was last checked, refreshed on every poll
     ]);
     const last = events[events.length - 1];
     return {
       window: v.window, agent: v.agent, events, agents, total, network: layout(net, undefined, avatars()), networkCompact: layout(net, BOX_COMPACT, avatars(), 13), now, profiles: dir.profiles(),
       rhythm: { ...act, window: v.window, starts, size },
+      since: since.toISOString(), collectedAt: collectedAt ? collectedAt.toISOString() : null,
       next: events.length === PAGE_SIZE && last ? cursorOf(last) : null, paged: !!v.before,
     };
   };
@@ -93,7 +95,7 @@ export function createApp(store: Store, note?: string, dir: DirectoryCache = dir
   app.get("/embed/network", async (c) => {
     const v = view((k) => c.req.query(k));
     if (!v || v.agent || v.before) return c.text("the embed takes ?window= only", 400);
-    const since = new Date(Date.now() - WINDOWS[v.window]);
+    const since = await sinceFor(v.window, store, Date.now());
     const [net, total, agents] = await Promise.all([store.network(since), store.count(since), store.agents(since)]);
     c.header("Cache-Control", "public, max-age=60");
     return c.html("<!doctype html>" + (<Embed laid={layout(net, undefined, avatars())} laidCompact={layout(net, BOX_COMPACT, avatars(), 13)} window={v.window} total={total} active={activeNow(agents, Date.now())} profiles={dir.profiles()} />));

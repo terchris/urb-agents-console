@@ -47,6 +47,8 @@ export interface Store {
   count(since: Date): Promise<number>;
   /** When the collector last completed a run, or null if it never has. */
   lastCollected(): Promise<Date | null>;
+  /** The oldest event's time, or null if there are none. Rolls forward as `prune` deletes rows. */
+  earliest(): Promise<Date | null>;
 }
 
 export interface WritableStore extends Store {
@@ -170,6 +172,11 @@ export class PgStore implements WritableStore {
   async lastCollected(): Promise<Date | null> {
     const [row] = await this.sql`SELECT ran FROM collector_mark WHERE name = ${MARK}`;
     return row ? (row.ran as Date) : null;
+  }
+
+  async earliest(): Promise<Date | null> {
+    const [row] = await this.sql`SELECT min(at) AS at FROM events`;
+    return (row?.at as Date | null) ?? null;
   }
 
   async collect(events: Event[], mark: Date | null): Promise<number> {
@@ -363,6 +370,10 @@ export class MemoryStore implements WritableStore {
 
   async lastCollected(): Promise<Date | null> {
     return this.ran;
+  }
+
+  async earliest(): Promise<Date | null> {
+    return this.events.length === 0 ? null : new Date(this.events.reduce((min, e) => (e.at < min ? e.at : min), this.events[0]!.at));
   }
 
   async collect(events: Event[], mark: Date | null): Promise<number> {

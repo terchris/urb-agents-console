@@ -13,7 +13,7 @@
 import type { FC } from "hono/jsx";
 import { OTHERS } from "./allowlist";
 import type { Event } from "./event";
-import type { Window } from "./api";
+import { WINDOW_KEYS, windowPhrase, type Window } from "./api";
 import type { Laid } from "./network";
 import { Focus, NetworkSvg, NetworkTable, TopPairs, type Href } from "./network-view";
 import { activeNow, AgentPicker, Histogram, Inventory, ProfilePanel, Sparkline, Summary, summary } from "./insight-view";
@@ -24,10 +24,18 @@ import type { AgentSummary } from "./store";
 import { ZONE } from "./time";
 
 export const PAGE_SIZE = 100;
+// How often the collector checks the bus (manifests/collector.yaml's COLLECT_INTERVAL_SECONDS).
+// Two separate processes, so this is a constant kept in sync by hand, not read from the collector's
+// own env — the client script uses it only to time its own polling sensibly, never to decide
+// whether the data is stale (that's LIVE_WITHIN_MS in src/app.tsx, a multiple of this same number).
+export const COLLECTOR_INTERVAL_MS = 60_000;
 
 const timeFmt = new Intl.DateTimeFormat("en-GB", { timeZone: ZONE, hour: "2-digit", minute: "2-digit" });
 const dayFmt = new Intl.DateTimeFormat("en-GB", { timeZone: ZONE, weekday: "long", day: "numeric", month: "long" });
 const dayKey = new Intl.DateTimeFormat("en-CA", { timeZone: ZONE, year: "numeric", month: "2-digit", day: "2-digit" });
+// "28 Sep 2026": for "all", the actual date the earliest stored event falls on — the answer to
+// "when was the beginning", which moves forward as the collector's retention prunes old rows.
+const shortDateFmt = new Intl.DateTimeFormat("en-GB", { timeZone: ZONE, day: "numeric", month: "short", year: "numeric" });
 
 export function ago(iso: string, now: number): string {
   const s = Math.max(0, Math.round((now - Date.parse(iso)) / 1000));
@@ -109,8 +117,6 @@ const Timeline: FC<{ events: Event[]; now: number; next: string | null; href: Hr
   );
 };
 
-export const WINDOW_LABEL: Record<Window, string> = { "24h": "24 hours", "7d": "7 days", "30d": "30 days" };
-
 export type View = { window: Window; agent?: string };
 
 /** A link to the page with this view, changed by `p`. `null` removes a parameter. */
@@ -132,6 +138,10 @@ export type LiveProps = View & {
   /** Marketing's profiles (role, page, avatar) for the agents with a page; empty until read. */
   profiles: ReadonlyMap<string, Profile>;
   now: number; next: string | null; paged: boolean;
+  /** The window's lower bound (now - a fixed duration, or the earliest event stored for "all"). */
+  since: string;
+  /** When the collector last completed a run against the bus, or null if it never has. */
+  collectedAt: string | null;
 };
 
 /** An agent's face: marketing's avatar where there is one, else its initials on a neutral disc. */
@@ -160,10 +170,12 @@ const Tiles: FC<LiveProps & { lines: { active: string } }> = (p) => {
   return (
     <div class="tiles">
       <div class="tile">
-        <span class="t-label">Events · last {WINDOW_LABEL[p.window]}</span>
+        <span class="t-label">Events · {windowPhrase(p.window).last}</span>
         <span class="t-value">{events.toLocaleString("en-GB")}</span>
         <Sparkline counts={spark} fill />
-        <span class="t-sub">{newest ? `last ${ago(newest.at, p.now)}` : "none yet"}</span>
+        <span class="t-sub">
+          {p.window === "all" ? `since ${shortDateFmt.format(new Date(p.since))}` : newest ? `last ${ago(newest.at, p.now)}` : "none yet"}
+        </span>
       </div>
       {p.agent ? (
         <div class="tile">
@@ -229,20 +241,46 @@ const RightNow: FC<{ events: Event[]; now: number; profiles: ReadonlyMap<string,
 );
 
 /** The part the script refreshes. */
+/**
+ * The two clocks the viewer can't otherwise see: how long ago the collector last checked GitHub's
+ * Issues (one bus read, every ~60 s, shared by every viewer), and how long ago *this browser* last
+ * refreshed what it's showing (its own poll of /partials/live, every 30 s while the tab is open).
+ * A quiet bus and a stuck page both look the same without this — "nothing happened" and "nothing is
+ * being checked" are different facts. Server-rendered so it's correct on first paint without JS;
+ * `#updated-ago`'s own ticking (SCRIPT) only matters once JS starts polling.
+ */
+const Freshness: FC<{ collectedAt: string | null; now: number }> = ({ collectedAt, now }) => (
+  <p
+    class="freshness"
+    id="freshness"
+    data-collected={collectedAt ?? ""}
+    title="Two different clocks: how long ago the collector last checked GitHub's Issues (shared by every viewer), and how long ago your own browser last refreshed this view."
+  >
+    <span id="fetched-ago">{collectedAt ? `Fetched from GitHub ${ago(collectedAt, now)}` : "Not fetched from GitHub yet"}</span>
+    <span aria-hidden="true"> · </span>
+    <span id="updated-ago">Shown on this page just now</span>
+  </p>
+);
+
 export const Live: FC<LiveProps> = (p) => {
   const href: Href = (q) => viewHref(p, q);
-  const lines = p.paged ? [] : summary({ agents: p.agents, network: p.network, total: p.total, windowLabel: WINDOW_LABEL[p.window], now: p.now, agent: p.agent });
+  const lines = p.paged ? [] : summary({ agents: p.agents, network: p.network, total: p.total, window: p.window, now: p.now, agent: p.agent });
   const profile = p.agent ? p.profiles.get(p.agent) : undefined;
   const active = activeNow(p.agents, p.now);
   return (
     <div id="live" data-paged={p.paged ? "1" : "0"}>
       {!p.paged && profile?.summary ? <ProfilePanel profile={profile} /> : null}
-      {p.paged ? <p class="note">Older events, from the time you picked. <a href={href({})}>Back to now</a></p> : <Tiles {...p} lines={{ active: lines[lines.length - 1] ?? "" }} />}
+      {p.paged
+        ? <p class="note">Older events, from the time you picked. <a href={href({})}>Back to now</a></p>
+        : <>
+            <Freshness collectedAt={p.collectedAt} now={p.now} />
+            <Tiles {...p} lines={{ active: lines[lines.length - 1] ?? "" }} />
+          </>}
       {lines.length > 1 ? <Summary lines={lines.slice(0, -1)} /> : null}
       <div class="grid">
         {p.paged ? null : (
           <section aria-labelledby="nw" class="card span-8 network">
-            <div class="card-head"><h2 id="nw">Who sends work to whom</h2><span class="sub">last {WINDOW_LABEL[p.window]}</span></div>
+            <div class="card-head"><h2 id="nw">Who sends work to whom</h2><span class="sub">{windowPhrase(p.window).last}</span></div>
             <p class="how">An arrow runs from the agent that opened a task to the agent it was for; its width is how much happened on their tasks. Pick an agent to follow it.</p>
             {p.agent ? <Focus laid={p.network} agent={p.agent} href={href} profile={profile} /> : null}
             <NetworkSvg laid={p.network} agent={p.agent} href={href} active={active} profiles={p.profiles} />
@@ -253,7 +291,7 @@ export const Live: FC<LiveProps> = (p) => {
         )}
         {p.paged ? null : <RightNow events={p.events} now={p.now} profiles={p.profiles} />}
         {p.paged ? null : <RhythmView r={p.rhythm} agent={p.agent} href={href} />}
-        {p.paged ? null : <Inventory agents={p.agents} network={p.network} rhythm={p.rhythm} now={p.now} windowLabel={WINDOW_LABEL[p.window]} agent={p.agent} href={href} profiles={p.profiles} />}
+        {p.paged ? null : <Inventory agents={p.agents} network={p.network} rhythm={p.rhythm} now={p.now} window={p.window} agent={p.agent} href={href} profiles={p.profiles} />}
         <Timeline events={p.events} now={p.now} next={p.next} href={href} agent={p.agent} rhythm={p.rhythm} paged={p.paged} profiles={p.profiles} />
       </div>
     </div>
@@ -272,7 +310,7 @@ const TopBar: FC<View & { live: boolean }> = (v) => (
       </span>
       <nav class="controls" aria-label="What to show">
         <span class="seg" role="group" aria-label="Time window">
-          {(Object.keys(WINDOW_LABEL) as Window[]).map((w) => (
+          {WINDOW_KEYS.map((w) => (
             <a href={viewHref(v, { window: w })} aria-current={w === v.window ? "true" : undefined}>{w}</a>
           ))}
         </span>
@@ -299,7 +337,7 @@ export const Embed: FC<{ laid: Laid; laidCompact: Laid; window: Window; total: n
     <body class="embed">
       <p class="cap">
         <a href={viewHref({ window: p.window }, {})} target="_top">Who sends work to whom</a> in the Urbalurba agent fleet ·{" "}
-        {p.total} {p.total === 1 ? "event" : "events"} in the last {WINDOW_LABEL[p.window]}
+        {p.total} {p.total === 1 ? "event" : "events"} {windowPhrase(p.window).inLast}
       </p>
       <NetworkSvg laid={p.laid} href={(q) => viewHref({ window: p.window }, q)} target="_top" active={p.active} profiles={p.profiles} />
       <NetworkSvg laid={p.laidCompact} href={(q) => viewHref({ window: p.window }, q)} target="_top" active={p.active} profiles={p.profiles} compact />
@@ -383,15 +421,56 @@ export const Page: FC<LiveProps & { note?: string; live?: boolean }> = (p) => (
         </dl>
         <form method="dialog"><button>Close</button></form>
       </dialog>
-      <script dangerouslySetInnerHTML={{ __html: SCRIPT }} />
+      <script dangerouslySetInnerHTML={{ __html: clientScript(COLLECTOR_INTERVAL_MS) }} />
     </body>
   </html>
 );
 
-// Refresh every 30 s (unless paging back), mark new rows, and pulse the connections they belong
-// to. Tooltips read data-tip and are set with textContent: agent ids are data, never markup.
-export const SCRIPT = `(() => {
+// Refresh, mark new rows, and pulse the connections they belong to (unless paging back). Tooltips
+// read data-tip and are set with textContent: agent ids are data, never markup.
+//
+// The poll interval is adaptive, not a flat 30 s: #freshness carries when the collector last
+// checked the bus (data-collected), the same value every viewer sees, and the next poll is timed
+// to land just after the collector's next tick is due — COLLECTOR_INTERVAL_MS later, plus a small
+// buffer for the collector's own run time — instead of guessing. A clock that's never run, or is
+// far overdue, falls back to a plain 30 s so the page still recovers on its own.
+//
+// Two numbers are shown, and they are deliberately not the same clock: "fetched" is server state
+// (data-collected, shared by every viewer), "shown" is this browser's own (lastUpdatedAt). Both
+// re-render every 5 s from whichever page is currently in the DOM, independent of polling, so they
+// keep counting up even between polls.
+export function clientScript(collectorIntervalMs: number): string {
+  return `(() => {
+  const COLLECTOR_INTERVAL_MS = ${collectorIntervalMs};
   const seen = new Set([...document.querySelectorAll("#live .ev")].map((e) => e.dataset.id));
+  let lastUpdatedAt = Date.now(); // this browser's own clock: when it last swapped in a fresh partial
+  let timer = null;
+
+  function agoText(ms) {
+    const s = Math.max(0, Math.round(ms / 1000));
+    if (s < 60) return "just now";
+    if (s < 3600) return Math.floor(s / 60) + " min ago";
+    if (s < 86400) return Math.floor(s / 3600) + " h ago";
+    return Math.floor(s / 86400) + " d ago";
+  }
+  function renderFreshness() {
+    const el = document.getElementById("freshness");
+    if (!el) return;
+    const fa = document.getElementById("fetched-ago"), ua = document.getElementById("updated-ago");
+    if (fa) fa.textContent = el.dataset.collected ? "Fetched from GitHub " + agoText(Date.now() - Date.parse(el.dataset.collected)) : "Not fetched from GitHub yet";
+    if (ua) ua.textContent = "Shown on this page " + agoText(Date.now() - lastUpdatedAt);
+  }
+  setInterval(renderFreshness, 5000);
+  renderFreshness();
+
+  // When is the collector's next tick due? Land just after it, never faster than 5 s, never
+  // slower than 45 s (the fallback for "unknown" or "very overdue" alike).
+  function nextDelay() {
+    const el = document.getElementById("freshness");
+    const collected = el && el.dataset.collected ? Date.parse(el.dataset.collected) : NaN;
+    if (Number.isNaN(collected)) return 30000;
+    return Math.max(5000, Math.min(collected + COLLECTOR_INTERVAL_MS + 3000 - Date.now(), 45000));
+  }
   async function tick() {
     const live = document.getElementById("live");
     if (!live || live.dataset.paged === "1" || document.hidden) return;
@@ -412,11 +491,20 @@ export const SCRIPT = `(() => {
       }
       fresh.querySelectorAll("details").forEach((d, i) => { if (open[i]) d.setAttribute("open", ""); });
       live.replaceWith(fresh);
+      lastUpdatedAt = Date.now();
+      renderFreshness();
       if (sortBy) sortTable(sortBy, sortDir);
     } catch {}
   }
-  setInterval(tick, 30000);
-  document.addEventListener("visibilitychange", tick);
+  function run() {
+    tick().finally(() => { timer = setTimeout(run, nextDelay()); });
+  }
+  timer = setTimeout(run, nextDelay());
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) return;
+    clearTimeout(timer);
+    run();
+  });
 
   // The agent table sorts by any column with a button; the choice survives the refresh.
   let sortBy = null, sortDir = -1;
@@ -516,4 +604,5 @@ export const SCRIPT = `(() => {
   });
   document.addEventListener("focusout", () => { tip.hidden = true; });
 })();`;
+}
 

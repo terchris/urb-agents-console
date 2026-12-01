@@ -14,15 +14,21 @@ test("cells bin on a square-root scale into five steps, and zero stays empty", (
   expect(bin(3, 0)).toBe(0);
 });
 
+const HOUR = 3_600_000, DAY = 24 * HOUR;
+
 test("the axis labels where Oslo's clock turns", () => {
-  expect(tick(Date.parse("2026-09-28T04:00:00Z"), "24h")).toBe("06:00"); // 06:00 in Oslo
-  expect(tick(Date.parse("2026-09-28T05:00:00Z"), "24h")).toBeNull();
-  expect(tick(Date.parse("2026-09-27T22:00:00Z"), "7d")).toBe("Mon");    // Oslo midnight
-  expect(tick(Date.parse("2026-09-27T22:00:00Z"), "30d")).toMatch(MONDAY); // a Monday
-  expect(tick(Date.parse("2026-09-28T22:00:00Z"), "30d")).toBeNull();     // Tuesday
+  expect(tick(Date.parse("2026-09-28T04:00:00Z"), HOUR)).toBe("06:00"); // 06:00 in Oslo
+  expect(tick(Date.parse("2026-09-28T05:00:00Z"), HOUR)).toBeNull();
+  expect(tick(Date.parse("2026-09-27T22:00:00Z"), 6 * HOUR)).toBe("Mon"); // Oslo midnight
+  expect(tick(Date.parse("2026-09-27T22:00:00Z"), DAY)).toMatch(MONDAY);  // a Monday
+  expect(tick(Date.parse("2026-09-28T22:00:00Z"), DAY)).toBeNull();      // Tuesday
+  expect(tick(Date.parse("2026-09-27T22:00:00Z"), 7 * DAY)).toMatch(MONDAY); // weekly: every bucket, no weekday word
+  expect(tick(Date.parse("2026-09-27T22:00:00Z"), 30 * DAY)).toMatch(/^Sep 2026$/); // monthly
 });
 
 test("a bucket in words", () => {
-  expect(span(Date.parse("2026-09-28T12:00:00Z"), 3_600_000, "24h")).toMatch(/^Mon 28 Sept?, 14:00–15:00$/);
-  expect(span(Date.parse("2026-09-27T22:00:00Z"), 86_400_000, "30d")).toMatch(/^Mon 28 Sept?$/);
+  expect(span(Date.parse("2026-09-28T12:00:00Z"), HOUR)).toMatch(/^Mon 28 Sept?, 14:00–15:00$/);
+  expect(span(Date.parse("2026-09-27T22:00:00Z"), DAY)).toMatch(/^Mon 28 Sept?$/);
+  // a week block: start and end (inclusive), both with their own weekday
+  expect(span(Date.parse("2026-09-27T22:00:00Z"), 7 * DAY)).toMatch(/^Mon 28 Sept? – Sun 4 Oct$/);
 });

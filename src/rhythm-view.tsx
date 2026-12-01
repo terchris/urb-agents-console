@@ -7,16 +7,20 @@
 // "who idles" is visible too.
 import type { FC } from "hono/jsx";
 import { named, OTHERS } from "./allowlist";
-import type { Window } from "./api";
+import { windowPhrase, type Window } from "./api";
 import type { Href } from "./network-view";
 import type { Activity } from "./store";
-import { BUCKETS, ZONE } from "./time";
+import { unitLabel, ZONE } from "./time";
 
 export type Rhythm = Activity & { window: Window; starts: number[]; size: number };
+
+const HOUR = 3_600_000, DAY = 24 * HOUR;
 
 const hourFmt = new Intl.DateTimeFormat("en-GB", { timeZone: ZONE, hour: "2-digit", minute: "2-digit" });
 const hourOnly = new Intl.DateTimeFormat("en-GB", { timeZone: ZONE, hour: "2-digit", hourCycle: "h23" });
 const dayFmt = new Intl.DateTimeFormat("en-GB", { timeZone: ZONE, weekday: "short", day: "numeric", month: "short" });
+const dateFmt = new Intl.DateTimeFormat("en-GB", { timeZone: ZONE, day: "numeric", month: "short" }); // no weekday, for axis ticks
+const monthFmt = new Intl.DateTimeFormat("en-GB", { timeZone: ZONE, month: "short", year: "numeric" });
 const weekday = new Intl.DateTimeFormat("en-GB", { timeZone: ZONE, weekday: "short" });
 
 /** 0 for none, else 1–5 on a √ scale of the busiest cell. */
@@ -24,42 +28,46 @@ export function bin(n: number, max: number): number {
   return n <= 0 || max <= 0 ? 0 : Math.min(5, Math.max(1, Math.ceil(5 * Math.sqrt(n / max))));
 }
 
-/** A bucket in words, for tooltips: "Mon 28 Sep, 14:00–15:00". */
-export function span(start: number, size: number, window: Window): string {
-  if (window === "30d") return dayFmt.format(new Date(start));
-  return `${dayFmt.format(new Date(start))}, ${hourFmt.format(new Date(start))}–${hourFmt.format(new Date(start + size))}`;
+/** A bucket in words, for tooltips: "Mon 28 Sep, 14:00–15:00" (under a day), "Mon 28 Sep" (a day),
+ *  or "Mon 28 Sep – Sun 4 Oct" (a week or month block — "all" over a long span). */
+export function span(start: number, size: number): string {
+  if (size < DAY) return `${dayFmt.format(new Date(start))}, ${hourFmt.format(new Date(start))}–${hourFmt.format(new Date(start + size))}`;
+  if (size === DAY) return dayFmt.format(new Date(start));
+  return `${dayFmt.format(new Date(start))} – ${dayFmt.format(new Date(start + size - DAY))}`;
 }
 
-/** The axis: a label where the zone's clock turns (every 6 hours; every midnight; every Monday). */
-export function tick(start: number, window: Window): string | null {
+/** The axis: a label where the zone's clock turns (every 6 hours; every midnight; every Monday),
+ *  or — for a week/month bucket, already sparse on its own — every bucket. */
+export function tick(start: number, size: number): string | null {
   const d = new Date(start);
-  const h = Number(hourOnly.format(d));
-  if (window === "24h") return h % 6 === 0 ? `${String(h).padStart(2, "0")}:00` : null;
-  if (window === "7d") return h === 0 ? weekday.format(d) : null;
-  return weekday.format(d) === "Mon" ? dayFmt.format(d).replace(/^\w+ /, "") : null;
+  if (size === HOUR) { const h = Number(hourOnly.format(d)); return h % 6 === 0 ? `${String(h).padStart(2, "0")}:00` : null; }
+  if (size === 6 * HOUR) return Number(hourOnly.format(d)) === 0 ? weekday.format(d) : null;
+  if (size === DAY) return weekday.format(d) === "Mon" ? dateFmt.format(d) : null;
+  if (size === 7 * DAY) return dateFmt.format(d);
+  return monthFmt.format(d); // 30-day buckets
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 export const RhythmView: FC<{ r: Rhythm; agent?: string; href: Href }> = ({ r, agent, href }) => {
-  const unit = BUCKETS[r.window].label;
+  const unit = unitLabel(r.size);
   const maxCell = Math.max(0, ...r.agents.flatMap((a) => a.counts));
   const maxTotal = Math.max(0, ...r.total);
   const peak = r.total.indexOf(maxTotal);
   const quiet = [...named(), OTHERS].filter((id) => !r.agents.some((a) => a.id === id));
   return (
     <section aria-labelledby="rh" class="card rhythm">
-      <div class="card-head"><h2 id="rh">When the fleet works</h2><span class="sub">per {unit}, last {r.window === "24h" ? "24 hours" : r.window === "7d" ? "7 days" : "30 days"}</span></div>
+      <div class="card-head"><h2 id="rh">When the fleet works</h2><span class="sub">per {unit}, {windowPhrase(r.window).last}</span></div>
       <p class="how">
         Each row is an agent and each column one {unit}; darker means more events it took part in. The bars on top are the whole fleet.
-        {maxTotal > 0 ? <> The busiest {unit} was {span(r.starts[peak]!, r.size, r.window)}, with {plural(maxTotal, "event")}.</> : null}
+        {maxTotal > 0 ? <> The busiest {unit} was {span(r.starts[peak]!, r.size)}, with {plural(maxTotal, "event")}.</> : null}
       </p>
       <div class="rh" style={`--n:${r.starts.length}`}>
         <div class="rh-row rh-total">
           <span class="rh-name">All agents</span>
           <div class="rh-grid">
             {r.total.map((n, i) => (
-              <span class="bar" data-tip={`All agents · ${span(r.starts[i]!, r.size, r.window)} · ${plural(n, "event")}`}>
+              <span class="bar" data-tip={`All agents · ${span(r.starts[i]!, r.size)} · ${plural(n, "event")}`}>
                 <i style={`height:${maxTotal ? Math.max(n ? 6 : 0, Math.round((100 * n) / maxTotal)) : 0}%`} />
               </span>
             ))}
@@ -70,14 +78,14 @@ export const RhythmView: FC<{ r: Rhythm; agent?: string; href: Href }> = ({ r, a
             <a class={a.id === OTHERS ? "rh-name others" : "rh-name"} href={href({ agent: a.id === agent ? null : a.id })}>{a.id}</a>
             <div class="rh-grid">
               {a.counts.map((n, i) => (
-                <span class={`c b${bin(n, maxCell)}`} data-tip={`${a.id} · ${span(r.starts[i]!, r.size, r.window)} · ${plural(n, "event")}`} />
+                <span class={`c b${bin(n, maxCell)}`} data-tip={`${a.id} · ${span(r.starts[i]!, r.size)} · ${plural(n, "event")}`} />
               ))}
             </div>
           </div>
         ))}
         <div class="rh-row rh-axis" aria-hidden="true">
           <span />
-          <div class="rh-grid">{r.starts.map((t) => <span>{tick(t, r.window)}</span>)}</div>
+          <div class="rh-grid">{r.starts.map((t) => <span>{tick(t, r.size)}</span>)}</div>
         </div>
       </div>
       <p class="rh-legend">
@@ -90,7 +98,7 @@ export const RhythmView: FC<{ r: Rhythm; agent?: string; href: Href }> = ({ r, a
         <div class="scroll">
           <table>
             <thead>
-              <tr><th scope="col">Agent</th>{r.starts.map((t) => <th scope="col" class="n">{span(t, r.size, r.window).replace(/^\w+ /, "")}</th>)}</tr>
+              <tr><th scope="col">Agent</th>{r.starts.map((t) => <th scope="col" class="n">{span(t, r.size).replace(/\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun) /g, "")}</th>)}</tr>
             </thead>
             <tbody>
               <tr><th scope="row">All agents</th>{r.total.map((n) => <td class="n">{n}</td>)}</tr>
