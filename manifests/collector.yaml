@@ -8,12 +8,10 @@
 # the collector starts `urb` anew every tick. Both containers share the emptyDir at $HOME so the
 # fetched binary lands where the main container looks for it.
 #
-# NOT YET IN kustomization.yaml, on purpose. Every push to main deploys to imac's cluster, and this
-# Deployment cannot start there yet. It still waits on the Secret urb-agents-console-bus (Terje,
-# PLAN-001 5.2): a read-only bus token (key: token) and URB_EVENTS_KEY (key: events-key, >=16
-# characters, never rotated — `urb events --json` hashes task ids with it; keep a copy OUTSIDE the
-# cluster, UIS has no backups and losing it re-keys everything stored, #1677) and
-# urb-agents-console-db (DATABASE_URL, from `uis configure postgresql`, already live per #1676/#1738).
+# In kustomization.yaml as of PLAN-001 5.2 (2026-12-01): the Secret urb-agents-console-bus exists
+# in namespace fleet (Terje — a scoped PAT with Contents/Issues/Metadata read as `token`, and a
+# fresh 32-byte `events-key`, backed up externally before creation per #1677), alongside
+# urb-agents-console-db (DATABASE_URL, live since #1676/#1738). Both are referenced by name only.
 #
 # The fsGroup below assumes the image's `bun` user is uid/gid 1000 (the oven/bun default), so the
 # emptyDir is group-writable by it. Unverified in a real pod (the maintainer's #2229 answer

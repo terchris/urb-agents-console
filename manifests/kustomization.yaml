@@ -3,6 +3,7 @@ kind: Kustomization
 resources:
   - deployment.yaml
   - ingressroute-api.yaml
+  - collector.yaml
 # ⚠️ Never widen these labels to everything, and never list the database Secret here: if
 # urb-agents-console-db ever gets `argocd.argoproj.io/instance` (ArgoCD's tracking label here:
 # measured on #1736, ArgoCD v2.14.10, resourceTrackingMethod unset) or is managed here, ArgoCD owns
