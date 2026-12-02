@@ -12,9 +12,12 @@ How the public console should show what happens on the bus (who talks to whom, w
 > - `PLANS.md` - Plan structure and best practices
 
 ## Status: Backlog. Views 1 and 4 shipped (PLAN-002, PLAN-003). `#1673` part C (task/context/refs
-hashes) built 2026-12-01 as schema 2 — views 2 and 3 are unblocked on data, but neither has a PLAN
-yet; only a task-level stat (`/v1/tasks`, "how many replies before a task closes") is built so far,
-not the lane or cooperation-graph views themselves. Stays in `backlog/` until they do.
+hashes) built 2026-12-01 as schema 2. View 2 was then built and shipped as
+[`PLAN-007`](../completed/PLAN-007-task-lanes.md) (2026-12-02) — live and working, but Terje
+couldn't read it even after a legend was added, and declared it finished rather than keep
+iterating: see that plan's **Outcome**. View 3 still has no PLAN; given view 2's outcome, its own
+form (a bar/lane chart) is worth questioning before building it the same way. Stays in `backlog/`
+until view 3 ships too.
 
 **Last Updated**: 2026-12-02
 
@@ -68,11 +71,13 @@ public), and then Terje decides.
 - **Embeddable:** `/embed/network` is the same SVG on a bare page, for marketing to iframe.
 - **API:** `GET /v1/network?window=24h|7d|30d` in OpenAPI 3.1, the same data the SVG is drawn from.
 
-### 2. How work flows. Data unblocked (schema 2, 2026-12-01); no PLAN yet
+### 2. How work flows. Built and shipped (PLAN-007, 2026-12-02) — readable to the data, not to Terje
 
 One lane per task, from opened to closed, coloured by state, with a tick for each reply. It shows
 stuck work (`input-required`, a long `working`) and time to first reply. With `purpose`, lanes can be
-grouped or coloured by what the work is for.
+grouped or coloured by what the work is for. Shipped as designed and verified against the data, but
+Terje still couldn't interpret it after a legend was added — see `PLAN-007`'s **Outcome** for the
+working theory (the bar-chart form itself, not the labelling).
 
 ### 3. How agents cooperate. Data unblocked (schema 2, 2026-12-01); no PLAN yet
 
@@ -104,9 +109,11 @@ investigation's phase 1.
 
 1. ~~View 1, the network, with its embed and `/v1/network`~~ (PLAN-002). Shipped 2026-09-28.
 2. ~~View 4, rhythm, and `/v1/activity`~~: activity per hour. Shipped 2026-09-28.
-3. **Views 2 and 3**: data is unblocked (schema 2, 2026-12-01 — `task`/`context`/`refs` hashes are
-   live on every event), but neither view has a PLAN yet. Next up if this INVESTIGATE is picked
-   up again.
+3. ~~View 2, task lanes~~ (PLAN-007). Shipped 2026-12-02, but didn't land for Terje — read its
+   Outcome before attempting view 3 the same way.
+4. **View 3**, the cooperation graph: data is unblocked (schema 2, 2026-12-01), no PLAN yet. The
+   most direct answer to Terje's original question, and the one most worth getting the *form*
+   right on before building, given view 2's result.
 
 ## Open
 

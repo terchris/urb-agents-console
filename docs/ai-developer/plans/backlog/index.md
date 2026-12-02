@@ -15,4 +15,3 @@ in progress.
 | Item | What it does | Priority |
 |---|---|---|
 | [INVESTIGATE-fleet-visualisation](INVESTIGATE-fleet-visualisation.md) | How to show who talks to whom and how agents cooperate; what the feed must carry for each view (#1673) | High |
-| [PLAN-007-task-lanes](PLAN-007-task-lanes.md) | Recent tasks as horizontal lanes, opened to closed, ticked by replies — view 2 of the investigation above. Built, not yet pushed | Medium |

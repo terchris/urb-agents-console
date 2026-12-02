@@ -11,14 +11,17 @@ The recent tasks in the window as horizontal lanes (opened to closed, or still o
 > - `WORKFLOW.md` - The implementation process
 > - `PLANS.md` - Plan structure and best practices
 
-## Status: Built, not yet pushed — Terje: "i want to see the lanes so implement it" (2026-12-02)
+## Status: Completed
+
+**Completed**: 2026-12-02. Pushed, deployed (`v0.1.2`), confirmed live. Terje: "i still dont get
+it. but lets declrate it finished." — see **Outcome** below before building on this view further.
 
 **Goal**: a reader sees which tasks are stuck, how long replies take, and one task's whole story
 (opened → moved* → replied* → closed), without ever seeing its number or title.
 
 **Last Updated**: 2026-12-02
 
-**Investigation**: [`INVESTIGATE-fleet-visualisation.md`](INVESTIGATE-fleet-visualisation.md), view 2
+**Investigation**: [`INVESTIGATE-fleet-visualisation.md`](../backlog/INVESTIGATE-fleet-visualisation.md), view 2
 
 **Prerequisites**: schema 2 (#1673 part C) — done, live since 2026-12-01. The `task` hash is a
 keyed HMAC of the issue number alone, confirmed precisely in `#2271` (see
@@ -112,8 +115,19 @@ reads sensibly with lanes in place above the timeline.
       and gets a distinct open-end arrow cap)
 - [x] Every value in a lane is also in the table view
 - [x] Works without JavaScript: selecting a task and paging (`?tbefore=`) are plain links
-- [ ] Terje reviews it before it is pushed (pushing is publishing) — **not yet pushed**, pending
-      this review
+- [x] Terje reviews it before it is pushed (pushing is publishing). Pushed and live (`v0.1.2`),
+      2026-12-02 — see **Outcome**: the review landed, but comprehension didn't.
+
+## Outcome
+
+Live and working correctly (data, privacy boundary, paging all hold up), but Terje couldn't read
+it even after a first pass at explanation (an intro paragraph, then a legend added in response —
+`v0.1.1` → `v0.1.2`). He declared it finished rather than keep iterating on the explanation.
+**Lesson for next time, if this view is revisited:** the gap is probably the form itself, not the
+words around it — horizontal time-span bars with a colour-coded status may not be a legible shape
+for this data to a first-time reader, independent of how well-labelled it is. Worth trying a
+different representation (e.g. a vertical list of per-task state badges with plain-language
+duration, rather than a bar chart) before adding more legend or copy to this one.
 
 ## Open
 
