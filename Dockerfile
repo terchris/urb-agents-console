@@ -15,7 +15,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certifi
 COPY --from=deps /app/node_modules ./node_modules
 # tsconfig.json carries `jsxImportSource: hono/jsx`: without it Bun compiles the .tsx files for
 # React and the app dies at start with "Cannot find module 'react/jsx-dev-runtime'".
-COPY package.json tsconfig.json ./
+COPY package.json tsconfig.json VERSION ./
 COPY src ./src
 # Production: without it Bun serves in development mode, with detailed error pages for visitors.
 ENV NODE_ENV=production

@@ -22,6 +22,12 @@ import { RHYTHM_CSS, RhythmView, type Rhythm } from "./rhythm-view";
 import type { Profile } from "./directory";
 import type { AgentSummary, TaskStats } from "./store";
 import { ZONE } from "./time";
+import { readFileSync } from "node:fs";
+
+// VERSION is a plain text file at the repo root (Terje's convention), not package.json's version —
+// copied into the image alongside src/ (Dockerfile), read once at startup relative to this file so
+// it resolves the same in dev (repo root) and in the container (/app).
+export const VERSION = readFileSync(new URL("../VERSION", import.meta.url), "utf8").trim();
 
 export const PAGE_SIZE = 100;
 // How often the collector checks the bus (manifests/collector.yaml's COLLECT_INTERVAL_SECONDS).
@@ -312,6 +318,7 @@ const TopBar: FC<View & { live: boolean }> = (v) => (
         {v.live
           ? <span class="live-pill"><span class="live-dot" aria-hidden="true" />Live</span>
           : <span class="live-pill waiting" title="No events are being collected yet">Waiting</span>}
+        <span class="version-tag" title="urb-agents-console version">v{VERSION}</span>
       </span>
       <nav class="controls" aria-label="What to show">
         <span class="seg" role="group" aria-label="Time window">
@@ -412,6 +419,7 @@ export const Page: FC<LiveProps & { note?: string; live?: boolean }> = (p) => (
             Agents that are not on the public list appear as <i>others</i>. Times are {ZONE.replace("_", " ")} time.
           </p>
           <p>The same data as JSON: <a href="/v1/network">/v1/network</a> · <a href="/v1/activity">/v1/activity</a> · <a href="/v1/agents">/v1/agents</a> · <a href="/v1/events">/v1/events</a> · <a href="/v1/openapi.json">OpenAPI 3.1</a></p>
+          <p>urb-agents-console v{VERSION}</p>
         </footer>
       </main>
       <div id="tip" role="tooltip" hidden />
