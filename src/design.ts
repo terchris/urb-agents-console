@@ -254,6 +254,11 @@ h3.day{margin:1rem 0 .2rem;font:700 .76rem var(--sans);text-transform:uppercase;
 .lane-bar .tick{position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--replied);border-radius:1px}
 .lane-row.sel .lane-track{box-shadow:0 0 0 2px var(--accent);border-radius:999px}
 .lane-row:hover .lane-bar,.lane-row:focus-within .lane-bar{filter:brightness(1.12)}
+.lane-legend{margin:0 0 .5rem}
+.lane-swatch{display:inline-block;width:1.1rem;height:.6rem;border-radius:999px;background:var(--link)}
+.lane-swatch.closed{background:var(--good)}
+.lane-swatch.stuck{background:var(--moved)}
+.tick-swatch{display:inline-block;width:2px;height:.75rem;background:var(--replied);border-radius:1px}
 
 /* footer, tooltip, keys */
 footer{margin:34px 0 0;padding:22px 0 40px;border-top:1px solid var(--line);color:var(--muted);font-size:.84rem}

@@ -108,9 +108,17 @@ export const TaskLanes: FC<{ lanes: TaskLane[]; next: string | null; since: stri
       <section aria-labelledby="tkl" class="card">
         <div class="card-head"><h2 id="tkl">Task lanes</h2><span class="sub">{plural(lanes.length, "task")}, most recently opened first</span></div>
         <p class="how">
-          Each bar runs from when a task opened to when it closed, or to now if it hasn't. A tick is a reply.
-          A task opened before this window starts is clipped at the left edge, not widened for.
+          Each bar is one task's life: it starts where the task opened and runs to where it closed,
+          or ends in a small arrow if it's still open. A bar cut off at the left edge opened before
+          this window — it isn't shorter, just older than what's shown. Click a lane (or its row in
+          the table) to see just that task's events below.
         </p>
+        <ul class="legend lane-legend" aria-label="What a lane's colour means">
+          <li><i class="lane-swatch open" aria-hidden="true" />still open</li>
+          <li><i class="lane-swatch stuck" aria-hidden="true" />waiting on input or auth</li>
+          <li><i class="lane-swatch closed" aria-hidden="true" />closed</li>
+          <li><i class="tick-swatch" aria-hidden="true" />a reply</li>
+        </ul>
         {lanes.length === 0
           ? <p class="empty">No task-hashed events in this window yet.</p>
           : (
