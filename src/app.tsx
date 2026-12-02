@@ -7,13 +7,15 @@
 // before its database exists) it serves an empty feed and says why, rather than failing.
 import { Hono } from "hono";
 import { named, OTHERS } from "./allowlist";
-import { createApi, cursorOf, parseCursor, sinceFor, WINDOW_KEYS, type Window } from "./api";
+import { createApi, cursorOf, parseCursor, parseTaskCursor, sinceFor, taskCursorOf, WINDOW_KEYS, type Window } from "./api";
 import { DirectoryCache } from "./directory";
+import { HASH } from "./event";
 import { activeNow } from "./insight-view";
 import { BOX_COMPACT, layout } from "./network";
+import { TASK_LANE_LIMIT } from "./task-view";
 import { bucketsFor } from "./time";
 import { COLLECTOR_INTERVAL_MS, Embed, Live, PAGE_SIZE, Page, type LiveProps } from "./page";
-import { MemoryStore, PgStore, type Cursor, type Store } from "./store";
+import { MemoryStore, PgStore, type Cursor, type Store, type TaskCursor } from "./store";
 
 export const NO_DATABASE = "The collector is not running yet — no events are collected. See terchris/urb-agents-console.";
 export const NOT_COLLECTING = "The collector has not run yet — the database is ready, but no events have been collected.";
@@ -39,31 +41,40 @@ export function createApp(store: Store, note?: string, dir: DirectoryCache = dir
   const view = (q: (k: string) => string | undefined) => {
     const w = q("window") ?? "24h";
     const agent = q("agent") || undefined; // the picker's "everyone" sends an empty value
+    const task = q("task") || undefined;
     const before = q("before");
     const cursor = before ? parseCursor(before) : undefined;
-    const ok = (WINDOW_KEYS as readonly string[]).includes(w) && (agent === undefined || agent === OTHERS || named().has(agent)) && cursor !== null;
-    return ok ? { window: w as Window, agent, before: cursor ?? undefined } : null;
+    const tbefore = q("tbefore");
+    const taskBefore = tbefore ? parseTaskCursor(tbefore) : undefined;
+    const ok = (WINDOW_KEYS as readonly string[]).includes(w) && (agent === undefined || agent === OTHERS || named().has(agent))
+      && (task === undefined || HASH.test(task)) && cursor !== null && taskBefore !== null;
+    return ok ? { window: w as Window, agent, task, before: cursor ?? undefined, taskBefore: taskBefore ?? undefined } : null;
   };
 
-  const live = async (v: { window: Window; agent?: string; before?: Cursor }): Promise<LiveProps> => {
+  const live = async (v: { window: Window; agent?: string; task?: string; before?: Cursor; taskBefore?: TaskCursor }): Promise<LiveProps> => {
     const now = Date.now();
     const since = await sinceFor(v.window, store, now);
     const { size, starts } = bucketsFor(v.window, now, { since });
-    const [events, agents, total, net, act, collectedAt, tasks] = await Promise.all([
-      store.readEvents({ limit: PAGE_SIZE, before: v.before, agent: v.agent }),
+    const [events, agents, total, net, act, collectedAt, tasks, taskLanes] = await Promise.all([
+      store.readEvents({ limit: PAGE_SIZE, before: v.before, agent: v.agent, task: v.task }),
       v.before ? Promise.resolve([]) : store.agents(since),
       v.before ? Promise.resolve(0) : store.count(since),
       v.before ? Promise.resolve({ nodes: [], links: [] }) : store.network(since),
       store.activity({ origin: starts[0]!, size, count: starts.length }), // the timeline's histogram needs it on older pages too
       store.lastCollected(), // the freshness readout: when the bus was last checked, refreshed on every poll
       v.before ? Promise.resolve(null) : store.taskStats(since),
+      // Independent of the followed agent (PLAN-007): filtering lanes by it would hide most of a
+      // task's own lane, which defeats the point.
+      v.before ? Promise.resolve([]) : store.recentTasks(since, TASK_LANE_LIMIT, v.taskBefore),
     ]);
     const last = events[events.length - 1];
+    const lastLane = taskLanes[taskLanes.length - 1];
     return {
-      window: v.window, agent: v.agent, events, agents, total, network: layout(net, undefined, avatars()), networkCompact: layout(net, BOX_COMPACT, avatars(), 13), now, profiles: dir.profiles(),
+      window: v.window, agent: v.agent, task: v.task, events, agents, total, network: layout(net, undefined, avatars()), networkCompact: layout(net, BOX_COMPACT, avatars(), 13), now, profiles: dir.profiles(),
       rhythm: { ...act, window: v.window, starts, size },
       since: since.toISOString(), collectedAt: collectedAt ? collectedAt.toISOString() : null,
       tasks,
+      taskLanes, taskLanesNext: taskLanes.length === TASK_LANE_LIMIT && lastLane ? taskCursorOf(lastLane) : null,
       next: events.length === PAGE_SIZE && last ? cursorOf(last) : null, paged: !!v.before,
     };
   };

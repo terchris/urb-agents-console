@@ -8,8 +8,8 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { cors } from "hono/cors";
 import { named, OTHERS } from "./allowlist";
-import { KINDS, SCHEMA, type Event } from "./event";
-import type { Cursor, Store } from "./store";
+import { HASH, KINDS, SCHEMA, type Event } from "./event";
+import type { Cursor, Store, TaskCursor, TaskLane } from "./store";
 import { bucketCode, bucketsFor, ZONE } from "./time";
 
 const CACHE = "public, max-age=30";
@@ -134,6 +134,7 @@ const eventsRoute = createRoute({
         .openapi({ description: "Only events older than this: an ISO time, or the `next` of the previous page" }),
       limit: z.coerce.number().int().min(1).max(500).default(100),
       agent: AgentParam.optional().openapi({ description: "Only events this agent took part in, as sender, recipient or replier" }),
+      task: z.string().regex(HASH).optional().openapi({ description: "Only this task's events (its keyed hash, from /task-list)" }),
     }),
   },
   responses: {
@@ -217,6 +218,58 @@ const tasksRoute = createRoute({
   },
 });
 
+// `before` is `<openedAt>~<task>`, exactly as `next` gives it — the same shape as the events
+// cursor (parseCursor/cursorOf above), keyed on the task hash instead of the event id.
+export function parseTaskCursor(v: string): TaskCursor | null {
+  const [at, task, ...rest] = v.split("~");
+  const d = new Date(at ?? "");
+  if (rest.length > 0 || Number.isNaN(d.getTime()) || !task || !HASH.test(task)) return null;
+  return { at: d.toISOString(), task };
+}
+export const taskCursorOf = (l: TaskLane) => `${l.openedAt}~${l.task}`;
+
+const TaskLaneSchema = z
+  .object({
+    task: z.string().openapi({ description: "Opaque keyed hash of the task (#1673 part C). Identifies no issue number." }),
+    from: Agent,
+    to: Agent.nullable(),
+    openedAt: z.string().datetime().openapi({ description: "The task's earliest known event, over its whole history, not just the window" }),
+    closedAt: z.string().datetime().nullable(),
+    state: z.string().nullable().openapi({ description: "The task's latest known state" }),
+    replyAts: z.array(z.string().datetime()).openapi({ description: "When each reply happened, oldest first" }),
+  })
+  .strict()
+  .openapi("TaskLane");
+
+const TaskListPage = z
+  .object({
+    schema: z.literal(SCHEMA),
+    window: z.enum(WINDOW_KEYS),
+    since: z.string().datetime(),
+    tasks: z.array(TaskLaneSchema).openapi({ description: "The most recent tasks with any event in the window, newest opened first" }),
+    next: z.string().nullable().openapi({ description: "Pass as `before` for the next, older page; null on the last page" }),
+    note: z.string().optional(),
+  })
+  .openapi("TaskListPage");
+
+const taskListRoute = createRoute({
+  method: "get",
+  path: "/task-list",
+  summary: "The most recent tasks in the window, one row per task: when it opened and closed, its state, and when each reply happened",
+  request: {
+    query: z.object({
+      window: WindowParam,
+      before: z.string().optional().refine((v) => v === undefined || parseTaskCursor(v) !== null, "an ISO time and a task hash, joined by ~, or the `next` of the previous page")
+        .openapi({ description: "Only tasks opened before this: `<ISO time>~<task hash>`, or the `next` of the previous page" }),
+      limit: z.coerce.number().int().min(1).max(100).default(20),
+    }),
+  },
+  responses: {
+    200: { description: "A page of tasks, newest opened first", content: { "application/json": { schema: TaskListPage } } },
+    400: { description: "A query parameter is not valid", content: { "application/json": { schema: Problem } } },
+  },
+});
+
 export function createApi(store: Store, note?: string) {
   const api = new OpenAPIHono({
     // A bad query answers with one short sentence, not Zod's issue tree.
@@ -232,8 +285,8 @@ export function createApi(store: Store, note?: string) {
   api.use("*", cors({ origin: "*", allowMethods: ["GET", "HEAD", "OPTIONS"] }));
 
   api.openapi(eventsRoute, async (c) => {
-    const { before, limit, agent } = c.req.valid("query");
-    const events = await store.readEvents({ limit, agent, before: before ? parseCursor(before)! : undefined });
+    const { before, limit, agent, task } = c.req.valid("query");
+    const events = await store.readEvents({ limit, agent, task, before: before ? parseCursor(before)! : undefined });
     c.header("Cache-Control", CACHE);
     const last = events[events.length - 1];
     return c.json({ schema: SCHEMA, events, next: events.length === limit && last ? cursorOf(last) : null, ...(note ? { note } : {}) }, 200);
@@ -270,6 +323,18 @@ export function createApi(store: Store, note?: string) {
     const since = await sinceFor(window, store, Date.now());
     c.header("Cache-Control", CACHE);
     return c.json({ schema: SCHEMA, window, since: since.toISOString(), ...(await store.taskStats(since)), ...(note ? { note } : {}) }, 200);
+  });
+
+  api.openapi(taskListRoute, async (c) => {
+    const { window, before, limit } = c.req.valid("query");
+    const since = await sinceFor(window, store, Date.now());
+    const tasks = await store.recentTasks(since, limit, before ? parseTaskCursor(before)! : undefined);
+    c.header("Cache-Control", CACHE);
+    const last = tasks[tasks.length - 1];
+    return c.json({
+      schema: SCHEMA, window, since: since.toISOString(), tasks,
+      next: tasks.length === limit && last ? taskCursorOf(last) : null, ...(note ? { note } : {}),
+    }, 200);
   });
 
   api.doc31("/openapi.json", {

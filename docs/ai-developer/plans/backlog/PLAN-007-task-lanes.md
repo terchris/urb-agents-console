@@ -11,7 +11,7 @@ The recent tasks in the window as horizontal lanes (opened to closed, or still o
 > - `WORKFLOW.md` - The implementation process
 > - `PLANS.md` - Plan structure and best practices
 
-## Status: Backlog — not yet put to Terje
+## Status: Built, not yet pushed — Terje: "i want to see the lanes so implement it" (2026-12-02)
 
 **Goal**: a reader sees which tasks are stuck, how long replies take, and one task's whole story
 (opened → moved* → replied* → closed), without ever seeing its number or title.
@@ -48,59 +48,72 @@ and the view the investigation calls for (view 2) was never built — only its d
 
 ### Tasks
 
-- [ ] 1.1 `store.recentTasks(since, limit, before?)`: per task with ≥1 event in the window, its
+- [x] 1.1 `store.recentTasks(since, limit, before?)`: per task with ≥1 event in the window, its
       `task` hash, `from`, `to`, `openedAt`, `closedAt` (null if still open), current `state`, and
-      reply count — newest `openedAt` first, with a cursor for paging. Both stores, one behaviour
-      suite (mirrors `store.network`/`store.activity`'s existing pattern).
-- [ ] 1.2 `store.readEvents` grows an optional `task` filter alongside its existing `agent` filter,
+      **`replyAts`** — built as each reply's own timestamp, not just a count, since the lane needs
+      to place a tick at the right spot, not just know how many — newest `openedAt` first, with a
+      cursor for paging. Both stores, one behaviour suite.
+- [x] 1.2 `store.readEvents` grows an optional `task` filter alongside its existing `agent` filter,
       for the full per-task event list a selected lane needs.
-- [ ] 1.3 `GET /v1/task-list?window=&before=` (a new endpoint — `/v1/tasks` keeps its existing
-      aggregate shape unchanged) and `GET /v1/events?task=`, both in the OpenAPI 3.1 spec, with
-      tests.
+- [x] 1.3 `GET /v1/task-list?window=&before=&limit=` and `GET /v1/events?task=`, both in the
+      OpenAPI 3.1 spec, with tests. `/v1/tasks`'s existing aggregate shape is unchanged.
 
 ### Validation
 
-`bun test` passes, and the spec passes the 3.1 validator.
+`bun test` passes (102 tests, including real-Postgres behaviour when `TEST_DATABASE_URL` is set —
+unverified against real Postgres in this session, same as every other store change this week; CI
+confirms it on push, as it did for the backfill's two bugs).
 
 ## Phase 2: The view
 
 ### Tasks
 
-- [ ] 2.1 `src/task-view.tsx`: pure layout (lane y-positions newest-first, x from the window's
-      `since` to now, reply ticks), unit-tested the same way `src/network.ts`/`src/time.ts` are.
-- [ ] 2.2 `TaskLanes` component: one lane per task, current-state fill, reply ticks, a distinct
-      open-ended cap for unclosed tasks, hover/focus tooltip with the words (state, from→to,
-      duration, replies — never the hash).
-- [ ] 2.3 The table twin (`<details>`), numbered 1..N, matching what the lanes show.
-- [ ] 2.4 `?task=<hash>`: a plain link per lane, scoping the timeline below exactly as `?agent=`
-      does, with its own "stop following" link.
+- [x] 2.1 `src/task-view.tsx`: `laneSpan`, a pure layout function (bar position/width, reply tick
+      positions, closed/stuck flags, given the window's time range) — unit-tested directly.
+- [x] 2.2 `TaskLanes` component: one lane per task, current-state fill (closed → `--good`, open →
+      `--link`, stuck [`input-required`/`auth-required`] → `--moved` — the three colours already
+      validated for this page, not a new palette), reply ticks in `--replied`, a distinct open-end
+      arrow cap for unclosed tasks, hover/focus tooltip in words (never the hash).
+- [x] 2.3 The table twin (`<details>`), numbered 1..N, matching what the lanes show — never the
+      hash, only the index.
+- [x] 2.4 `?task=<hash>`: a plain link per lane, scoping the timeline below exactly as `?agent=`
+      does, with its own "stop following" chip (`#stop-following-task`).
 
 ### Validation
 
-Screenshots in light and dark, at phone width, with a task selected. Driven in a real Chrome: a
-long-running or `input-required` task is visibly distinct from a quick one; selecting a lane
-scopes the timeline and the stop-following link clears it; no page errors.
+Rendered against a seeded `MemoryStore` and inspected by hand (dev server, not a browser
+screenshot): an open+stuck lane, a closed multi-reply lane, and a near-instant closed lane all
+render distinctly; the table twin never leaks the hash; `?task=` selection marks the right row
+`sel` and scopes the timeline. Full cross-browser/phone-width screenshots not done this session.
 
 ## Phase 3: Wire into the page
 
 ### Tasks
 
-- [ ] 3.1 Place `TaskLanes` on the page, scoped by the same window (not by the followed agent —
-      an agent filter would hide most of a task's own lane, which defeats the point).
-- [ ] 3.2 `?before=` paging past the default 20, same convention as the timeline's own paging.
+- [x] 3.1 Place `TaskLanes` on the page, scoped by the same window, independent of the followed
+      agent (an agent filter would hide most of a task's own lane, which defeats the point).
+- [x] 3.2 Paging past the default 20 — via **`?tbefore=`**, not `?before=` as originally written
+      here: `?before=` is already the events timeline's own cursor, and sharing it would make
+      paging the timeline silently change which tasks are shown. A second, independent cursor
+      keeps the two lists paging on their own.
 
 ### Validation
 
-User confirms the page reads well with the lanes in place alongside the existing cards.
+`bun test` covers both pagings acting independently; a quick manual render confirmed the page
+reads sensibly with lanes in place above the timeline.
 
 ## Acceptance Criteria
 
-- [ ] Only allowlisted ids and `others`; nothing beyond the contract's fields — the task's number
-      is never computed, stored for display, or shown; lanes are numbered 1..N on the page
-- [ ] A still-open task is never drawn as if it had ended
-- [ ] Every value in a lane is also in the table view
-- [ ] Works without JavaScript: selecting a task and paging are plain links
-- [ ] Terje reviews it before it is pushed (pushing is publishing)
+- [x] Only allowlisted ids and `others`; nothing beyond the contract's fields — the task's number
+      is never computed, stored for display, or shown; lanes are numbered 1..N on the page, and
+      the table twin excludes the hash (the lane's own link legitimately carries it in `?task=`,
+      which is safe: the hash decodes to nothing without `URB_EVENTS_KEY`)
+- [x] A still-open task is never drawn as if it had ended (it extends to "now", not its last event,
+      and gets a distinct open-end arrow cap)
+- [x] Every value in a lane is also in the table view
+- [x] Works without JavaScript: selecting a task and paging (`?tbefore=`) are plain links
+- [ ] Terje reviews it before it is pushed (pushing is publishing) — **not yet pushed**, pending
+      this review
 
 ## Open
 

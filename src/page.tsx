@@ -19,8 +19,9 @@ import { Focus, NetworkSvg, NetworkTable, TopPairs, type Href } from "./network-
 import { activeNow, AgentPicker, Histogram, Inventory, ProfilePanel, Sparkline, Summary, summary, TaskCard } from "./insight-view";
 import { CSS, FONTS, THEME_HEAD } from "./design";
 import { RHYTHM_CSS, RhythmView, type Rhythm } from "./rhythm-view";
+import { TaskLanes } from "./task-view";
 import type { Profile } from "./directory";
-import type { AgentSummary, TaskStats } from "./store";
+import type { AgentSummary, TaskLane, TaskStats } from "./store";
 import { ZONE } from "./time";
 import { readFileSync } from "node:fs";
 
@@ -95,7 +96,7 @@ const Row: FC<{ e: Event; profiles: ReadonlyMap<string, Profile> }> = ({ e, prof
   </li>
 );
 
-const Timeline: FC<{ events: Event[]; now: number; next: string | null; href: Href; agent?: string; rhythm: Rhythm; paged: boolean; profiles: ReadonlyMap<string, Profile> }> = ({ events, now, next, href, agent, rhythm, paged, profiles }) => {
+const Timeline: FC<{ events: Event[]; now: number; next: string | null; href: Href; agent?: string; task?: string; rhythm: Rhythm; paged: boolean; profiles: ReadonlyMap<string, Profile> }> = ({ events, now, next, href, agent, task, rhythm, paged, profiles }) => {
   const days: [string, Event[]][] = [];
   for (const e of events) {
     const label = dayLabel(e.at, now);
@@ -105,7 +106,7 @@ const Timeline: FC<{ events: Event[]; now: number; next: string | null; href: Hr
   }
   return (
     <section aria-labelledby="tl" class="card">
-      <div class="card-head"><h2 id="tl">Timeline{agent ? <small>{agent}'s events</small> : null}</h2><span class="kbd-hint">j / k to step through</span></div>
+      <div class="card-head"><h2 id="tl">Timeline{agent ? <small>{agent}'s events</small> : task ? <small>This task's events</small> : null}</h2><span class="kbd-hint">j / k to step through</span></div>
       <Histogram rhythm={rhythm} events={events} agent={agent} href={href} paged={paged} />
       <ul class="legend" aria-label="Kinds of event">
         <li class="k-opened"><span class="dot" />opened</li><li class="k-moved"><span class="dot" />moved</li>
@@ -123,16 +124,19 @@ const Timeline: FC<{ events: Event[]; now: number; next: string | null; href: Hr
   );
 };
 
-export type View = { window: Window; agent?: string };
+export type View = { window: Window; agent?: string; task?: string };
 
 /** A link to the page with this view, changed by `p`. `null` removes a parameter. */
-export function viewHref(v: View, p: { agent?: string | null; window?: Window; before?: string }, base = "/"): string {
+export function viewHref(v: View, p: { agent?: string | null; task?: string | null; window?: Window; before?: string; tbefore?: string }, base = "/"): string {
   const q = new URLSearchParams();
   const window = p.window ?? v.window;
   const agent = p.agent === undefined ? v.agent : p.agent ?? undefined;
+  const task = p.task === undefined ? v.task : p.task ?? undefined;
   if (window !== "24h") q.set("window", window);
   if (agent) q.set("agent", agent);
+  if (task) q.set("task", task);
   if (p.before) q.set("before", p.before);
+  if (p.tbefore) q.set("tbefore", p.tbefore);
   const s = q.toString();
   return s ? `${base}?${s}` : base;
 }
@@ -152,6 +156,12 @@ export type LiveProps = View & {
    *  (an older page shows the same stats as "now" would, which is misleading on a page about a
    *  specific moment, so it is left out there rather than shown stale). */
   tasks: TaskStats | null;
+  /** The most recent tasks in the window, as lanes (PLAN-007). Empty, not null, when paged —
+   *  the same "not for a specific past moment" reasoning as `tasks`, but the component itself
+   *  already hides on `paged`, so an empty array is simpler here than a second null case. */
+  taskLanes: TaskLane[];
+  /** Pass as `?tbefore=` for the next, older page of lanes; null on the last page. */
+  taskLanesNext: string | null;
 };
 
 /** An agent's face: marketing's avatar where there is one, else its initials on a neutral disc. */
@@ -303,7 +313,8 @@ export const Live: FC<LiveProps> = (p) => {
         {p.paged ? null : <RhythmView r={p.rhythm} agent={p.agent} href={href} />}
         {p.paged ? null : <Inventory agents={p.agents} network={p.network} rhythm={p.rhythm} now={p.now} window={p.window} agent={p.agent} href={href} profiles={p.profiles} />}
         {p.paged || !p.tasks ? null : <TaskCard stats={p.tasks} window={p.window} />}
-        <Timeline events={p.events} now={p.now} next={p.next} href={href} agent={p.agent} rhythm={p.rhythm} paged={p.paged} profiles={p.profiles} />
+        {p.paged ? null : <TaskLanes lanes={p.taskLanes} next={p.taskLanesNext} since={p.since} now={p.now} task={p.task} href={href} />}
+        <Timeline events={p.events} now={p.now} next={p.next} href={href} agent={p.agent} task={p.task} rhythm={p.rhythm} paged={p.paged} profiles={p.profiles} />
       </div>
     </div>
   );
@@ -328,6 +339,7 @@ const TopBar: FC<View & { live: boolean }> = (v) => (
         </span>
         <AgentPicker window={v.window} agent={v.agent} />
         {v.agent ? <a class="chip-x" href={viewHref(v, { agent: null })} id="stop-following" aria-label={`Stop following ${v.agent}`}>✕ {v.agent}</a> : null}
+        {v.task ? <a class="chip-x" href={viewHref(v, { task: null })} id="stop-following-task" aria-label="Stop following this task">✕ this task</a> : null}
         <button type="button" class="icon-btn" id="theme-btn" aria-label="Theme: follows your system">◐</button>
         <button type="button" class="icon-btn" id="keys-btn" aria-controls="keys" aria-keyshortcuts="?" aria-label="Keyboard shortcuts">?</button>
       </nav>
@@ -404,7 +416,7 @@ export const Page: FC<LiveProps & { note?: string; live?: boolean }> = (p) => (
       <style dangerouslySetInnerHTML={{ __html: CSS + RHYTHM_CSS }} />
     </head>
     <body>
-      <TopBar window={p.window} agent={p.agent} live={p.live ?? !p.note} />
+      <TopBar window={p.window} agent={p.agent} task={p.task} live={p.live ?? !p.note} />
       <main class="wrap">
         <header class="hero">
           <h1>The fleet, live</h1>

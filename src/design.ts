@@ -241,6 +241,20 @@ h3.day{margin:1rem 0 .2rem;font:700 .76rem var(--sans);text-transform:uppercase;
 .more{margin:1rem 0 0}
 .kbd-hint{font:500 .74rem var(--sans);color:var(--faint)}
 
+/* task lanes (PLAN-007) */
+.lanes{list-style:none;margin:.2rem 0 0;padding:0;display:flex;flex-direction:column;gap:3px}
+.lane-row{display:grid;grid-template-columns:1.7rem 1fr;align-items:center;gap:.5rem}
+.lane-row .lane-idx{font:500 .72rem var(--mono);color:var(--faint);text-align:right}
+.lane-track{position:relative;display:block;height:1.05rem;background:var(--surface-2);border-radius:999px;text-decoration:none}
+.lane-bar{position:absolute;top:0;height:100%;min-width:3px;background:var(--link);border-radius:999px}
+.lane-bar.closed{background:var(--good)}
+.lane-bar.open::after{content:"";position:absolute;right:-5px;top:50%;width:0;height:0;border-style:solid;border-width:4px 0 4px 6px;border-color:transparent transparent transparent var(--link);transform:translateY(-50%)}
+.lane-bar.open.stuck{background:var(--moved)}
+.lane-bar.open.stuck::after{border-left-color:var(--moved)}
+.lane-bar .tick{position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--replied);border-radius:1px}
+.lane-row.sel .lane-track{box-shadow:0 0 0 2px var(--accent);border-radius:999px}
+.lane-row:hover .lane-bar,.lane-row:focus-within .lane-bar{filter:brightness(1.12)}
+
 /* footer, tooltip, keys */
 footer{margin:34px 0 0;padding:22px 0 40px;border-top:1px solid var(--line);color:var(--muted);font-size:.84rem}
 footer p{margin:.3rem 0;max-width:52rem}

@@ -137,6 +137,37 @@ test("/v1/tasks: one task can carry many replies, grouped over tasks closed in t
   expect((await app.request("/v1/tasks?window=1y")).status).toBe(400);
 });
 
+test("/v1/task-list: one row per task, newest opened first, pages with a cursor", async () => {
+  const now = Date.now();
+  const taskA = "a".repeat(24), taskB = "b".repeat(24);
+  const app = await withEvents([
+    ev("a1", new Date(now - 60_000).toISOString(), { kind: "opened", task: taskA, from: "ops-dev", to: "imac", state: "submitted" }),
+    ev("a2", new Date(now - 50_000).toISOString(), { kind: "replied", task: taskA, from: "ops-dev", to: "imac", state: "working" }),
+    ev("b1", new Date(now - 40_000).toISOString(), { kind: "opened", task: taskB, from: "atlas", to: "tor-agent", state: "submitted" }),
+    ev("b2", new Date(now - 30_000).toISOString(), { kind: "closed", task: taskB, from: "atlas", to: "tor-agent", state: "completed" }),
+  ]);
+  const r = await json(await app.request("/v1/task-list?limit=1"));
+  expect(r.tasks).toHaveLength(1);
+  expect(r.tasks[0]).toMatchObject({ task: taskB, from: "atlas", to: "tor-agent", closedAt: expect.any(String), state: "completed" });
+  expect(r.next).toBe(`${r.tasks[0].openedAt}~${taskB}`);
+  const p2 = await json(await app.request(`/v1/task-list?limit=1&before=${encodeURIComponent(r.next)}`));
+  expect(p2.tasks[0]).toMatchObject({ task: taskA, closedAt: null, replyAts: [expect.any(String)] });
+  // a full page always carries a `next`, even on the last one — the same convention /v1/events
+  // uses: the empty answer that actually confirms the end comes on the request after this
+  expect(p2.next).toBe(`${p2.tasks[0].openedAt}~${taskA}`);
+  const p3 = await json(await app.request(`/v1/task-list?limit=1&before=${encodeURIComponent(p2.next)}`));
+  expect(p3).toMatchObject({ tasks: [], next: null });
+  expect((await app.request("/v1/task-list?window=1y")).status).toBe(400);
+  expect((await app.request("/v1/task-list?before=nonsense")).status).toBe(400);
+});
+
+test("/v1/events?task= follows one task only, and refuses a malformed hash", async () => {
+  const taskA = "a".repeat(24), taskB = "b".repeat(24);
+  const app = await withEvents([ev("1", "2026-09-28T07:00:00.000Z", { task: taskA }), ev("2", "2026-09-28T07:01:00.000Z", { task: taskB })]);
+  expect((await json(await app.request(`/v1/events?task=${taskA}`))).events.map((e: Event) => e.id)).toEqual(["1"]);
+  expect((await app.request("/v1/events?task=not-a-hash")).status).toBe(400);
+});
+
 test("the API is read-only", async () => {
   const r = await createApp(new MemoryStore()).request("/v1/events", { method: "POST", body: "{}" });
   expect([404, 405]).toContain(r.status);
@@ -161,7 +192,7 @@ test("the API describes itself as OpenAPI 3.1, and the Event schema is exactly t
   expect(r.headers.get("access-control-allow-origin")).toBe("*");
   const doc = await json(r);
   expect(doc.openapi).toBe("3.1.0");
-  expect(Object.keys(doc.paths).sort()).toEqual(["/activity", "/agents", "/events", "/network", "/tasks"]);
+  expect(Object.keys(doc.paths).sort()).toEqual(["/activity", "/agents", "/events", "/network", "/task-list", "/tasks"]);
   const event = doc.components.schemas.Event;
   expect(Object.keys(event.properties).sort()).toEqual([...EVENT_FIELDS].sort());
   expect(event.additionalProperties).toBe(false);
@@ -278,6 +309,46 @@ test("the page leads with the network, and following an agent emphasises its lin
   expect(one).toContain('id="stop-following"');
   expect((await app.request("/?agent=rc-eval")).status).toBe(302);
   expect((await app.request("/?window=1y")).status).toBe(302);
+});
+
+test("the page shows task lanes, and selecting one scopes the timeline with its own stop-following chip", async () => {
+  const now = Date.now();
+  const taskA = "a".repeat(24), taskB = "b".repeat(24);
+  const app = await withEvents([
+    ev("a1", new Date(now - 60_000).toISOString(), { kind: "opened", task: taskA, from: "ops-dev", to: "imac" }),
+    ev("a2", new Date(now - 50_000).toISOString(), { kind: "replied", task: taskA, from: "ops-dev", to: "imac" }),
+    ev("b1", new Date(now - 40_000).toISOString(), { kind: "opened", task: taskB, from: "atlas", to: "tor-agent" }),
+  ]);
+  const html = await (await app.request("/")).text();
+  expect(html).toContain("Task lanes");
+  expect(html).toContain("Show as a table (2 tasks)");
+  // the table twin (what a reader without a pointer relies on) never shows the opaque hash itself,
+  // only an index — unlike the lane's own href, where the hash is safe to carry since it decodes to
+  // nothing without the key
+  const afterLanes = html.slice(html.indexOf("Task lanes"));
+  const twin = afterLanes.match(/<details class="twin">[\s\S]*?<\/details>/)?.[0];
+  expect(twin).toBeDefined();
+  expect(twin).toContain("2 tasks");
+  expect(twin).not.toContain(taskA);
+  const followed = await (await app.request(`/?task=${taskA}`)).text();
+  expect(followed).toContain('id="stop-following-task"');
+  expect(followed).toContain("This task&#39;s events");
+  expect(followed).toContain('class="lane-row sel"');
+  // following a task never hides the other lane — only PLAN-007's own agent-filter decision applies
+  expect(followed).toContain("Task lanes");
+  expect((await app.request(`/?task=not-a-hash`)).status).toBe(302);
+});
+
+test("task lanes page back on their own cursor, independent of the events timeline's", async () => {
+  const now = Date.now();
+  const tasks = Array.from({ length: 25 }, (_, i) => `${i}`.padStart(24, "0"));
+  const app = await withEvents(tasks.map((t, i) => ev(`o${i}`, new Date(now - (25 - i) * 60_000).toISOString(), { kind: "opened", task: t })));
+  const first = await (await app.request("/")).text();
+  const next = first.match(/href="\/\?tbefore=([^"]+)">Older tasks/)?.[1];
+  expect(next).toBeDefined();
+  const older = await (await app.request(`/?tbefore=${next}`)).text();
+  expect(older).toContain("Show as a table (5 tasks)"); // 25 tasks, page size 20: 5 remain
+  expect(older).not.toContain('data-paged="1"'); // unlike ?before=, ?tbefore= never hides the rest of the page
 });
 
 test("the embed is the network alone, its links open the full page at the top", async () => {

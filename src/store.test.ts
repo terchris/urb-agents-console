@@ -190,6 +190,55 @@ for (const [name, make] of stores) {
       });
     });
 
+    test("readEvents can follow one task, and combines with an agent filter", async () => {
+      const taskA = "a".repeat(24), taskB = "b".repeat(24);
+      await s.collect([
+        ev("1", "2026-09-28T07:00:00.000Z", { from: "ops-dev", to: "imac", task: taskA }),
+        ev("2", "2026-09-28T07:01:00.000Z", { from: "atlas", to: "tor-agent", task: taskB }),
+        ev("3", "2026-09-28T07:02:00.000Z", { from: "ops-dev", to: "imac", task: taskB }),
+      ], null);
+      expect((await s.readEvents({ limit: 10, task: taskA })).map((e) => e.id)).toEqual(["1"]);
+      expect((await s.readEvents({ limit: 10, task: taskB, agent: "atlas" })).map((e) => e.id)).toEqual(["2"]);
+    });
+
+    test("recentTasks: one row per task, over its whole history, newest opened first", async () => {
+      const taskA = "a".repeat(24), taskB = "b".repeat(24), taskC = "c".repeat(24);
+      await s.collect([
+        // task A: opened well before the window, replied inside it, still open
+        ev("a1", "2026-09-01T00:00:00.000Z", { kind: "opened", task: taskA, from: "ops-dev", to: "imac", state: "submitted" }),
+        ev("a2", "2026-09-28T07:05:00.000Z", { kind: "replied", task: taskA, from: "ops-dev", to: "imac", state: "working" }),
+        // task B: opened and closed inside the window, two replies
+        ev("b1", "2026-09-28T07:00:00.000Z", { kind: "opened", task: taskB, from: "atlas", to: "tor-agent", state: "submitted" }),
+        ev("b2", "2026-09-28T07:01:00.000Z", { kind: "replied", task: taskB, from: "atlas", to: "tor-agent", state: "working" }),
+        ev("b3", "2026-09-28T07:02:00.000Z", { kind: "replied", task: taskB, from: "atlas", to: "tor-agent", state: "working" }),
+        ev("b4", "2026-09-28T07:03:00.000Z", { kind: "closed", task: taskB, from: "atlas", to: "tor-agent", state: "completed" }),
+        // task C: entirely before the window — must not qualify at all
+        ev("c1", "2026-08-01T00:00:00.000Z", { kind: "opened", task: taskC, from: "imac", to: "ops-dev", state: "submitted" }),
+      ], null);
+      const since = new Date("2026-09-28T00:00:00Z");
+      const lanes = await s.recentTasks(since, 10);
+      expect(lanes.map((l) => l.task)).toEqual([taskB, taskA]); // B opened later than A, even though A's own last event is newer
+      expect(lanes[0]).toEqual({
+        task: taskB, from: "atlas", to: "tor-agent", openedAt: "2026-09-28T07:00:00.000Z",
+        closedAt: "2026-09-28T07:03:00.000Z", state: "completed",
+        replyAts: ["2026-09-28T07:01:00.000Z", "2026-09-28T07:02:00.000Z"],
+      });
+      expect(lanes[1]).toEqual({
+        task: taskA, from: "ops-dev", to: "imac", openedAt: "2026-09-01T00:00:00.000Z", // true opened time, before the window
+        closedAt: null, state: "working", replyAts: ["2026-09-28T07:05:00.000Z"],
+      });
+    });
+
+    test("recentTasks pages with a cursor, oldest-opened-first boundary respected", async () => {
+      const tasks = Array.from({ length: 3 }, (_, i) => `${i}`.repeat(24));
+      await s.collect(tasks.map((t, i) => ev(`o${i}`, `2026-09-28T07:0${i}:00.000Z`, { kind: "opened", task: t })), null);
+      const since = new Date("2026-09-28T00:00:00Z");
+      const p1 = await s.recentTasks(since, 2);
+      expect(p1.map((l) => l.task)).toEqual([tasks[2], tasks[1]]);
+      const p2 = await s.recentTasks(since, 2, { at: p1[1]!.openedAt, task: p1[1]!.task });
+      expect(p2.map((l) => l.task)).toEqual([tasks[0]]);
+    });
+
     test("earliest is the oldest event's time, null with none, and rolls forward after a prune", async () => {
       expect(await s.earliest()).toBeNull();
       await s.collect([ev("b", "2026-09-28T07:05:00.000Z"), ev("a", "2026-06-01T00:00:00.000Z")], null);

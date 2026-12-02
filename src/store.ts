@@ -27,7 +27,7 @@ export type Link = { from: string; to: string; events: number; opened: number; r
 export type Node = { id: string; events: number };
 export type Network = { nodes: Node[]; links: Link[] };
 
-export type ReadOpts = { before?: Cursor; limit: number; agent?: string };
+export type ReadOpts = { before?: Cursor; limit: number; agent?: string; task?: string };
 
 // One task can carry many replies (#1673 part C, schema 2): grouped by `task`, over tasks with a
 // `closed` event in the window. `null` fields mean no closed task with a task hash fell in the
@@ -46,6 +46,21 @@ export type TaskStats = {
 export type ActivityOpts = { origin: number; size: number; count: number };
 export type Activity = { total: number[]; agents: { id: string; counts: number[]; events: number }[] };
 
+// One task, over its whole known history (never just the window): PLAN-007's lane view. `openedAt`
+// is the earliest known event's time — the true `opened` event's time, unless that specific event
+// was collected under schema 1 (no task hash), in which case it falls back to the next-earliest
+// event this task has. `replyAts` are each reply's own time, oldest first — the lane's ticks.
+export type TaskLane = {
+  task: string;
+  from: string;
+  to: string | null;
+  openedAt: string;
+  closedAt: string | null;
+  state: string | null;
+  replyAts: string[];
+};
+export type TaskCursor = { at: string; task: string };
+
 export interface Store {
   /** Newest first, strictly older than `before`, and only events `agent` took part in, when given. */
   readEvents(opts: ReadOpts): Promise<Event[]>;
@@ -63,6 +78,8 @@ export interface Store {
   earliest(): Promise<Date | null>;
   /** How many replies a task gets, grouped by `task`, over tasks closed in the window. */
   taskStats(since: Date): Promise<TaskStats>;
+  /** The most recent tasks with at least one event at or after `since`, newest `openedAt` first. */
+  recentTasks(since: Date, limit: number, before?: TaskCursor): Promise<TaskLane[]>;
 }
 
 export interface WritableStore extends Store {
@@ -93,7 +110,7 @@ export class PgStore implements WritableStore {
     return url ? new PgStore(new SQL(url)) : null;
   }
 
-  async readEvents({ before, limit, agent }: ReadOpts): Promise<Event[]> {
+  async readEvents({ before, limit, agent, task }: ReadOpts): Promise<Event[]> {
     const sql = this.sql;
     const older = !before
       ? sql`true`
@@ -101,9 +118,10 @@ export class PgStore implements WritableStore {
         ? sql`at < ${before.at}`
         : sql`(at, id) < (${before.at}::timestamptz, ${before.id})`;
     const who = agent === undefined ? sql`true` : sql`(from_id = ${agent} OR to_id = ${agent} OR by_id = ${agent})`;
+    const t = task === undefined ? sql`true` : sql`task = ${task}`;
     const rows = await sql`
       SELECT id, at, kind, from_id, to_id, by_id, state, provider, model, task, context, refs
-      FROM events WHERE ${older} AND ${who}
+      FROM events WHERE ${older} AND ${who} AND ${t}
       ORDER BY at DESC, id DESC
       LIMIT ${limit}`;
     return rows.map(toEvent);
@@ -209,6 +227,39 @@ export class PgStore implements WritableStore {
       medianReplies: (closed.median as number | null) ?? null,
       maxReplies: (closed.max as number | null) ?? null,
     };
+  }
+
+  async recentTasks(since: Date, limit: number, before?: TaskCursor): Promise<TaskLane[]> {
+    const sql = this.sql;
+    // `qualifying`: which tasks to show, decided by the window. The lane itself is built from a
+    // task's WHOLE history, not just the window's slice of it — a task opened before `since` still
+    // gets its true `openedAt`, clipped visually at the window's left edge by the view, not here.
+    const page = before ? sql`(opened_at, task) < (${before.at}::timestamptz, ${before.task})` : sql`true`;
+    const rows = await sql`
+      WITH qualifying AS (SELECT DISTINCT task FROM events WHERE task IS NOT NULL AND at >= ${since}),
+      lanes AS (
+        SELECT e.task,
+               min(e.from_id) AS from_id, -- same value on every row of a task; min is just a pick
+               min(e.to_id) AS to_id,
+               min(e.at) AS opened_at,
+               max(e.at) FILTER (WHERE e.kind = 'closed') AS closed_at,
+               (SELECT s.state FROM events s WHERE s.task = e.task AND s.state IS NOT NULL ORDER BY s.at DESC LIMIT 1) AS state,
+               COALESCE(array_agg(e.at ORDER BY e.at ASC) FILTER (WHERE e.kind = 'replied'), ARRAY[]::timestamptz[]) AS reply_ats
+        FROM events e JOIN qualifying q ON q.task = e.task
+        GROUP BY e.task
+      )
+      SELECT * FROM lanes WHERE ${page}
+      ORDER BY opened_at DESC, task DESC
+      LIMIT ${limit}`;
+    return rows.map((r: Record<string, unknown>) => ({
+      task: r.task as string,
+      from: r.from_id as string,
+      to: (r.to_id as string | null) ?? null,
+      openedAt: (r.opened_at as Date).toISOString(),
+      closedAt: r.closed_at ? (r.closed_at as Date).toISOString() : null,
+      state: (r.state as string | null) ?? null,
+      replyAts: (r.reply_ats as Date[]).map((d) => d.toISOString()),
+    }));
   }
 
   async lastCollected(): Promise<Date | null> {
@@ -326,10 +377,11 @@ export class MemoryStore implements WritableStore {
   events: Event[] = [];
   mark: Date | null = null;
 
-  async readEvents({ before, limit, agent }: ReadOpts): Promise<Event[]> {
+  async readEvents({ before, limit, agent, task }: ReadOpts): Promise<Event[]> {
     return this.sorted()
       .filter((e) => !before || e.at < before.at || (before.id !== null && e.at === before.at && e.id < before.id))
       .filter((e) => agent === undefined || e.from === agent || e.to === agent || e.by === agent)
+      .filter((e) => task === undefined || e.task === task)
       .slice(0, limit);
   }
 
@@ -433,6 +485,35 @@ export class MemoryStore implements WritableStore {
       medianReplies: n ? (n % 2 ? closedReplies[mid]! : (closedReplies[mid - 1]! + closedReplies[mid]!) / 2) : null,
       maxReplies: n ? closedReplies[n - 1]! : null,
     };
+  }
+
+  async recentTasks(since: Date, limit: number, before?: TaskCursor): Promise<TaskLane[]> {
+    const sinceIso = since.toISOString();
+    const byTask = new Map<string, Event[]>();
+    for (const e of this.events) {
+      if (e.task === null) continue;
+      const list = byTask.get(e.task) ?? [];
+      list.push(e);
+      byTask.set(e.task, list);
+    }
+    const lanes: TaskLane[] = [];
+    for (const [task, raw] of byTask) {
+      if (!raw.some((e) => e.at >= sinceIso)) continue;
+      const evs = [...raw].sort((a, b) => cmp(a.at, b.at));
+      const first = evs[0]!;
+      const closed = evs.find((e) => e.kind === "closed") ?? null;
+      const states = evs.filter((e) => e.state !== null);
+      lanes.push({
+        task, from: first.from, to: first.to, openedAt: first.at, closedAt: closed?.at ?? null,
+        state: states.length ? states[states.length - 1]!.state : null,
+        replyAts: evs.filter((e) => e.kind === "replied").map((e) => e.at),
+      });
+    }
+    lanes.sort((a, b) => cmp(b.openedAt, a.openedAt) || cmp(b.task, a.task));
+    const paged = before
+      ? lanes.filter((l) => cmp(l.openedAt, before.at) < 0 || (l.openedAt === before.at && cmp(l.task, before.task) < 0))
+      : lanes;
+    return paged.slice(0, limit);
   }
 
   ran: Date | null = null;

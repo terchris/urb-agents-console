@@ -45,7 +45,7 @@ const ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/;
 const AGENT = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const STATE = /^[a-z][a-z-]{0,31}$/;
 const LABEL = /^[A-Za-z0-9][A-Za-z0-9 ._:/@+()-]{0,99}$/; // "claude-code:cli", "Opus 5 (1M context)"
-const HASH = /^[0-9a-f]{24}$/; // task, context and each of refs: a keyed hash, 24 hex characters
+export const HASH = /^[0-9a-f]{24}$/; // task, context and each of refs: a keyed hash, 24 hex characters
 
 function str(v: unknown, re: RegExp): string | null {
   return typeof v === "string" && re.test(v) ? v : null;

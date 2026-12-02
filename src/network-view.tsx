@@ -10,7 +10,7 @@ import type { Laid } from "./network";
 import type { Profile } from "./directory";
 import type { Link } from "./store";
 
-export type Href = (p: { agent?: string | null; before?: string }) => string;
+export type Href = (p: { agent?: string | null; task?: string | null; before?: string; tbefore?: string }) => string;
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 export const linkText = (l: Link) =>
