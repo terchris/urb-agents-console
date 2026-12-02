@@ -11,9 +11,11 @@ The console reads marketing's public `agents.json` (#1687): its `named` list dec
 > - `WORKFLOW.md` - The implementation process
 > - `PLANS.md` - Plan structure and best practices
 
-## Status: Active (Terje, 2026-09-29: "yes use marketing's named list, and build the avatars")
+## Status: Completed
 
-**Last Updated**: 2026-09-29
+**Completed**: 2026-12-01 (the directory and avatars were live 2026-09-29; the last open item, telling marketing, waited on the collector itself going live)
+
+**Last Updated**: 2026-12-02
 
 ## Decisions
 
@@ -49,5 +51,5 @@ The console reads marketing's public `agents.json` (#1687): its `named` list dec
 - [x] An id removed from marketing's list disappears from what is stored
 - [x] Nothing of marketing's is copied into this repo
 - [x] Terje reviews it before it is pushed (pushing is publishing). Published on his word, 2026-09-29.
-- [ ] Tell marketing on the bus the day the collector runs (#1687)
+- [x] Tell marketing on the bus the day the collector runs (#1687). Done 2026-12-01 (#2237), once the collector was actually live.
 - [x] An agent profile panel on `?agent=<id>` from marketing's `summary`, `does`, `skills`, `product`, `repository` and `checked` (#1689, live on her side 2026-09-28). Validated as plain text, with https links (a repository only on github.com), and linked back to her page. No panel for an agent without a page.

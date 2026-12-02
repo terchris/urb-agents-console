@@ -11,11 +11,13 @@ Ideas 1–5 from Terje's review of Pydantic Logfire, Pydantic AI and Conductor, 
 > - `WORKFLOW.md` - The implementation process
 > - `PLANS.md` - Plan structure and best practices
 
-## Status: Active (Terje, 2026-09-28: "start on ideas 1-5")
+## Status: Completed
+
+**Completed**: 2026-09-28
 
 **Goal**: the page says what is happening in one sentence, shows every agent at a glance, and is quick to move around.
 
-**Last Updated**: 2026-09-28
+**Last Updated**: 2026-12-02
 
 ## What was built
 

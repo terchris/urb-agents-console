@@ -23,11 +23,12 @@ Fleet work is on the bus in `terchris/urb-agents` — `~/.local/bin/urb inbox --
 
 | # | What | Why this one |
 |---|---|---|
-| **1** | [PLAN-006](../active/PLAN-006-design.md): the redesign (dashboard look, computer and phone, light and dark), together with PLAN-005. **Live 2026-09-29** | Terje: "it must look great" |
-| **1b** | [PLAN-005](../active/PLAN-005-marketing-directory.md): marketing's `named` is the one naming list; avatars, roles, pages and her description as a profile panel (#1687, #1689). **Live 2026-09-29**. Told marketing the collector is live, 2026-12-01 (#2237) | Terje: "use marketing's named list, and build the avatars" |
-| **2** | [PLAN-003](../active/PLAN-003-rhythm-view.md): the rhythm view and `/v1/activity`. **Live 2026-09-28** | Defined for phase 1 in the fleet's investigation (activity per hour) |
+| **1** | [PLAN-006](../completed/PLAN-006-design.md): the redesign (dashboard look, computer and phone, light and dark), together with PLAN-005. **Live 2026-09-29** | Terje: "it must look great" |
+| **1b** | [PLAN-005](../completed/PLAN-005-marketing-directory.md): marketing's `named` is the one naming list; avatars, roles, pages and her description as a profile panel (#1687, #1689). **Live 2026-09-29**. Told marketing the collector is live, 2026-12-01 (#2237) | Terje: "use marketing's named list, and build the avatars" |
+| **2** | [PLAN-003](../completed/PLAN-003-rhythm-view.md): the rhythm view and `/v1/activity`. **Live 2026-09-28** | Defined for phase 1 in the fleet's investigation (activity per hour) |
 | **3** | Schema 2 (#1673 part C, Terje 2026-12-01: "build C"): `urb events --schema 2` carries a task/context/refs hash on every event. **Live and confirmed, 2026-12-02**: `/v1/tasks?window=all` reports 1,700 tasks, 1,631 closed, mean 3.0 / median 2 / max 30 replies — matching `urb stats`. Deployed once already before the database migration landed, 500ing the site for ~10 minutes (#2247); redeployed clean after imac applied the migration | It is the console's own answer to "how many replies does an issue normally get before it is closed" |
 | **4** | `#2247`: the full-retention backfill hit two distinct bugs in turn, both fixed and proven against a real Postgres in CI, then run live: the collector's own read timeout (too short for a cold read this large), then `collect()`'s bulk INSERT crossing Postgres's 65,535-parameter limit (chunked at 2,000 rows). **Backfill complete, 2026-12-02**: `since` on `window=all` now reaches 2026-08-31, the bus's actual start — closed | Was about to redo the same backfill three times otherwise |
+| **5** | A version number: a plain `VERSION` file at the repo root, shown next to the Live pill in the top bar and in the footer. **Live 2026-12-02**, starting at `0.1.0` | Terje's own convention, wanted now that we're iterating fast |
 
 ## Waiting on someone — ordered by what it unblocks
 

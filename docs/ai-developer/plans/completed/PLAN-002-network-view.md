@@ -11,12 +11,14 @@ A live network of the agents on the page, drawn as SVG by Hono JSX on the server
 > - `WORKFLOW.md` - The implementation process
 > - `PLANS.md` - Plan structure and best practices
 
-## Status: Active (Terje, 2026-09-28: "write the investigate and start on the network view")
+## Status: Completed
+
+**Completed**: 2026-09-28
 
 **Goal**: a reader of `fleet.<domain>` sees at a glance who sends work to whom, how much, and what
 is happening right now. They can select an agent to follow its part.
 
-**Last Updated**: 2026-09-28
+**Last Updated**: 2026-12-02
 
 **Investigation**: [`INVESTIGATE-fleet-visualisation.md`](../backlog/INVESTIGATE-fleet-visualisation.md), view 1
 
@@ -65,7 +67,7 @@ The embed renders in an iframe on another origin (done: a `file://` host page fr
 
 ## Acceptance Criteria
 
-- [ ] Only allowlisted ids and `others` appear; nothing beyond the contract's fields
-- [ ] Works without JavaScript: selection and window are plain links
-- [ ] Every value in the network is also in the table view
+- [x] Only allowlisted ids and `others` appear; nothing beyond the contract's fields (`layoutOrder` reads `named()`/`OTHERS`; verified 2026-12-02)
+- [x] Works without JavaScript: selection and window are plain links (verified 2026-12-02)
+- [x] Every value in the network is also in the table view (`NetworkTable` renders from the same `laid` data the SVG draws from; verified 2026-12-02)
 - [x] Terje reviews it before it is pushed (pushing is publishing). Pushed on his word, 2026-09-28.

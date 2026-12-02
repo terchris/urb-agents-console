@@ -11,9 +11,11 @@ A redesign of the whole page in the style of modern product dashboards, with the
 > - `WORKFLOW.md` - The implementation process
 > - `PLANS.md` - Plan structure and best practices
 
-## Status: Active (Terje, 2026-09-29: "it must be for both mobile and computer and it must look great"; "you are free to look at any dashboard on the internet")
+## Status: Completed
 
-**Last Updated**: 2026-09-29
+**Completed**: 2026-09-29
+
+**Last Updated**: 2026-12-02
 
 ## Direction
 

@@ -11,9 +11,12 @@ How the public console should show what happens on the bus (who talks to whom, w
 > - `WORKFLOW.md` - The implementation process
 > - `PLANS.md` - Plan structure and best practices
 
-## Status: Backlog. Direction agreed with Terje 2026-09-28; view 1 is being built (PLAN-002)
+## Status: Backlog. Views 1 and 4 shipped (PLAN-002, PLAN-003). `#1673` part C (task/context/refs
+hashes) built 2026-12-01 as schema 2 — views 2 and 3 are unblocked on data, but neither has a PLAN
+yet; only a task-level stat (`/v1/tasks`, "how many replies before a task closes") is built so far,
+not the lane or cooperation-graph views themselves. Stays in `backlog/` until they do.
 
-**Last Updated**: 2026-09-28
+**Last Updated**: 2026-12-02
 
 ## The question
 
@@ -65,13 +68,13 @@ public), and then Terje decides.
 - **Embeddable:** `/embed/network` is the same SVG on a bare page, for marketing to iframe.
 - **API:** `GET /v1/network?window=24h|7d|30d` in OpenAPI 3.1, the same data the SVG is drawn from.
 
-### 2. How work flows. Needs the task hash (#1673)
+### 2. How work flows. Data unblocked (schema 2, 2026-12-01); no PLAN yet
 
 One lane per task, from opened to closed, coloured by state, with a tick for each reply. It shows
 stuck work (`input-required`, a long `working`) and time to first reply. With `purpose`, lanes can be
 grouped or coloured by what the work is for.
 
-### 3. How agents cooperate. Needs context and refs (#1673)
+### 3. How agents cooperate. Data unblocked (schema 2, 2026-12-01); no PLAN yet
 
 Tasks grouped by initiative (`context_id`), with `refs` drawn as "this task led to that one".
 For example: *cli-v0.5.48: 1 release → 6 deploys → 6 done, in 2 hours*, with each agent's part.
@@ -99,14 +102,17 @@ investigation's phase 1.
 
 ## Recommendation and order
 
-1. **View 1, the network, with its embed and `/v1/network`** (PLAN-002). It answers "who talks
-   to whom" with today's feed.
-2. **View 4, rhythm, and `/v1/activity`**: activity per hour.
-3. **Views 2 and 3** once #1673 is evaluated and Terje has decided what the feed may carry.
+1. ~~View 1, the network, with its embed and `/v1/network`~~ (PLAN-002). Shipped 2026-09-28.
+2. ~~View 4, rhythm, and `/v1/activity`~~: activity per hour. Shipped 2026-09-28.
+3. **Views 2 and 3**: data is unblocked (schema 2, 2026-12-01 — `task`/`context`/`refs` hashes are
+   live on every event), but neither view has a PLAN yet. Next up if this INVESTIGATE is picked
+   up again.
 
 ## Open
 
-- **#1673:** purpose, task, context and refs. The maintainer evaluates, then Terje decides.
-- **Time to first reply** without a task hash: store what `urb stats --json` publishes as an
-  aggregate, or wait for #1673?
+- ~~#1673: purpose, task, context and refs. The maintainer evaluates, then Terje decides.~~
+  Resolved 2026-12-01: part C (task/context/refs) built as schema 2; part A (a `purpose`
+  vocabulary) is Terje's to decide separately, undecided as of 2026-12-02 (see 1PRIORITY.md).
+- **Time to first reply**: still open. Not yet built on top of schema 2's `task` hash, though the
+  data to compute it (grouping events by `task`) now exists.
 - ~~Public home~~: imac's cluster, `fleet.urbalurba.com` (Terje, 2026-09-28).

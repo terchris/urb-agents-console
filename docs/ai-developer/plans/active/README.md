@@ -10,8 +10,8 @@ sidebar_position: 1
 
 At most one or two `PLAN-*.md` files live here while they are being implemented.
 
-When nothing is in progress, say so on this page (do not leave the folder empty of a readable
-file — Docusaurus needs a doc). Point at [`../backlog/1PRIORITY.md`](../backlog/1PRIORITY.md)
-for what would be next.
+**Nothing is in progress right now** (2026-12-02): all six PLANs shipped are in
+[`completed/`](../completed/). See [`../backlog/1PRIORITY.md`](../backlog/1PRIORITY.md) for what
+would be next.
 
 INVESTIGATE files never live here — see [PLANS.md](../../PLANS.md).

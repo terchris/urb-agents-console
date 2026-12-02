@@ -11,11 +11,13 @@ A heat strip of agents by time, with the whole fleet as bars above it, and `/v1/
 > - `WORKFLOW.md` - The implementation process
 > - `PLANS.md` - Plan structure and best practices
 
-## Status: Active (Terje, 2026-09-28: "start on the rhythm view while we wait")
+## Status: Completed
+
+**Completed**: 2026-09-28
 
 **Goal**: a reader sees when the fleet is busy, who works when, and who is quiet.
 
-**Last Updated**: 2026-09-28
+**Last Updated**: 2026-12-02
 
 **Investigation**: [`INVESTIGATE-fleet-visualisation.md`](../backlog/INVESTIGATE-fleet-visualisation.md), view 4
 
