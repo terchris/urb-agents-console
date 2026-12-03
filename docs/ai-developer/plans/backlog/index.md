@@ -16,3 +16,4 @@ in progress.
 |---|---|---|
 | [INVESTIGATE-fleet-visualisation](INVESTIGATE-fleet-visualisation.md) | How to show who talks to whom and how agents cooperate; what the feed must carry for each view (#1673) | High |
 | [INVESTIGATE-public-api-expansion](INVESTIGATE-public-api-expansion.md) | Marketing's API wishlist (#2364) plus the fleet's own open "time to first reply" ask — what's buildable here vs. what needs urb-agents-maintainer to change `urb events` first | High |
+| [INVESTIGATE-agent-telemetry](INVESTIGATE-agent-telemetry.md) | Whether a private, historical record of each agent's health/account/token usage is worth building, what already exists, and whether this console or ops should own collecting it | Medium |
