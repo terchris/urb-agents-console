@@ -45,7 +45,7 @@ spec:
           emptyDir: {}
       initContainers:
         - name: fetch-urb
-          image: ghcr.io/terchris/urb-agents-console:b73c0ab-20261203113018
+          image: ghcr.io/terchris/urb-agents-console:376147c-20261203114601
           command:
             - sh
             - -c
@@ -65,7 +65,7 @@ spec:
             limits: { cpu: "200m", memory: "64Mi" }
       containers:
         - name: collector
-          image: ghcr.io/terchris/urb-agents-console:b73c0ab-20261203113018
+          image: ghcr.io/terchris/urb-agents-console:376147c-20261203114601
           command: ["bun", "run", "src/collector.ts"]
           env:
             - name: COLLECT_INTERVAL_SECONDS
