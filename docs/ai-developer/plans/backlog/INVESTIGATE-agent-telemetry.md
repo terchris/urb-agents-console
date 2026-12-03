@@ -1,6 +1,11 @@
 ---
 mdx:
   format: md
+schema: urb-plan/1
+kind: investigation
+ref: agent-telemetry
+status: backlog
+owner: urb-agents-console
 ---
 
 # Investigate: a historical record of each agent's own operational state — health, account, token usage
@@ -12,8 +17,6 @@ should collect it at all, given it needs host-level reach this app's own collect
 > **IMPLEMENTATION RULES:** Before implementing this plan, read and follow:
 > - `WORKFLOW.md` - The implementation process
 > - `PLANS.md` - Plan structure and best practices
-
-## Status: Backlog
 
 **Goal**: Find out what already exists (even informally) before deciding whether this console
 builds anything, and if so, what exactly it would collect vs. only display.

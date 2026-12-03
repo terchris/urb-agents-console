@@ -1,6 +1,11 @@
 ---
 mdx:
   format: md
+schema: urb-plan/1
+kind: investigation
+ref: fleet-visualisation
+status: backlog
+owner: urb-agents-console
 ---
 
 # INVESTIGATE — visualising the bus: who talks to whom, and how the agents cooperate
@@ -11,7 +16,7 @@ How the public console should show what happens on the bus (who talks to whom, w
 > - `WORKFLOW.md` - The implementation process
 > - `PLANS.md` - Plan structure and best practices
 
-## Status: Backlog. Views 1 and 4 shipped (PLAN-002, PLAN-003). `#1673` part C (task/context/refs
+*Status note:* Views 1 and 4 shipped (PLAN-002, PLAN-003). `#1673` part C (task/context/refs
 hashes) built 2026-12-01 as schema 2. View 2 was then built and shipped as
 [`PLAN-007`](../completed/PLAN-007-task-lanes.md) (2026-12-02) — live and working, but Terje
 couldn't read it even after a legend was added, and declared it finished rather than keep

@@ -1,6 +1,11 @@
 ---
 mdx:
   format: md
+schema: urb-plan/1
+kind: investigation
+ref: public-api-expansion
+status: backlog
+owner: urb-agents-console
 ---
 
 # Investigate: growing `api-fleet` — marketing's wishlist, the fleet's own open asks, and what needs urb-agents-maintainer first
@@ -12,8 +17,6 @@ and which need a change to the bus contract — `urb events` itself — before a
 > **IMPLEMENTATION RULES:** Before implementing this plan, read and follow:
 > - `WORKFLOW.md` - The implementation process
 > - `PLANS.md` - Plan structure and best practices
-
-## Status: Backlog
 
 **Goal**: Decide what to build here, what needs urb-agents-maintainer's evaluation first (and
 Terje's decision after that), and what to park — before drafting any PLAN.
