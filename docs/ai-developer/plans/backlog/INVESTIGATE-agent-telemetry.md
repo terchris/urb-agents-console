@@ -291,6 +291,7 @@ it does, and Terje is the one who filed it.
 - [ ] Terje reviews this investigation, and `#1683` itself
 - [x] Terje decided: OTel, private endpoint on the imac cluster, owned by a new `uis-observability` agent (`#2378` to ops-dev)
 - [x] `uis-observability` exists (ops-dev, #2378: private repo, rc) → handed the OTel job over as a consumer's needs, design left to it: `terchris/urb-agents#2383`
+- [x] uis-observability's update on #2383 (Terje, 2026-12-03): the stack goes on **urbalurba.no, the production lab cluster** (`./uis stack install observability`, ops installs it, #2396), not imac's — not public. The console stays on imac's cluster, so reading it becomes a **cross-cluster, LAN-only** path; URL and credential come with the contract. Metric/label names drafted, **not stable yet**.
 - [ ] `uis-observability` publishes a query endpoint + stable metric/label contract → then a PLAN here for the private page
 - [ ] Agent-side OTel env in `urb agent-defaults` — `uis-observability`'s call when to ask urb-agents-maintainer; console offered as pilot
 - [x] A fleet-wide `agent-usage --json` check — done 2026-12-03: gap not closed (3/17), and the readings are per-identity, not per-agent
