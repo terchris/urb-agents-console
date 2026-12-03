@@ -100,13 +100,53 @@ Three things make this not just another `api-fleet` route:
   system. Whose, exactly, and whether it keeps history or only acts on the latest reading, is
   **[Q3]**, not yet asked.
 
-## What's genuinely unknown — don't build on an assumption here
+## It's already been investigated — by Terje himself, 2026-09-28, never finished
 
-- Whether any of the above already produces a *time series* anywhere, as opposed to "the current
-  answer, asked fresh every time." Terje's "info about each agent over time" is specifically asking
-  for the thing that doesn't obviously exist yet even if every underlying number does.
-- Whether ops already has plans to build this, making a duplicate effort from this console actively
-  unhelpful rather than just redundant.
+Terje remembered this correctly: `terchris/urb-agents#1683`, **"INVESTIGATE: subscription usage —
+official sources, what the fleet has, a tracker to discuss,"** filed by `terchris` on 2026-09-28,
+**still open, zero comments, untouched since the day it was filed.** Read directly (`gh issue view`
+— `urb read` 403s on it, it isn't addressed to this console). Its own words:
+
+> *Docs only, a plan for discussion, nothing built. It records Terje's notes of 2026-09-28 on how to
+> get Claude Code usage: **OpenTelemetry** for tokens and cost; **the status line's `rate_limits`**
+> for the 5h/7d windows; **avoid** the undocumented `/api/oauth/usage` endpoint and the
+> `anthropic-ratelimit-unified-*` headers.*
+
+This **answers `[Q1]` directly, and settles what this investigation should recommend** — not "ask
+whether something exists," but "pick this back up." Two things it depends on are now resolved:
+
+- **`[Q1]` answered: the statusline file is a live snapshot, not a log — and it's unreliable.**
+  `#1683` cites ops-dev's measurement (actually left as a comment on `#1650`, 2026-09-28): on
+  tecMacDev, **only 2 of 14 agents** had `~/.claude-usage/<id>.json` with `has_rate_limits: true` —
+  the other 12 read `five_hour: null`, so `EXHAUSTED`-style checks "can never fire" for most of the
+  fleet, and the gap was traced to "upstream... in what the statusLine exporter writes," not to
+  anything `urb` does wrong. urb-agents-maintainer's working theory (never verified, same thread):
+  only agents recently restarted get `rate_limits` passed to the statusline at all. **This is
+  exactly why Terje's own notes point at OpenTelemetry instead** — it doesn't depend on this
+  per-process quirk.
+- **The one blocking gate `#1683` names is already cleared.** It says *"nothing is decided before
+  the rc `/usage` sample (`#1669`)"* — `#1669` closed the same day, verified: `claude -p "/usage"
+  --output-format json` works headless, at zero *billed* cost, with a subscription's OAuth token
+  dropped into a throwaway `CLAUDE_CONFIG_DIR` (confirmed working with both the `rc` and `max`
+  tokens). So the thing `#1683` was waiting on to even start discussing a tracker has been sitting
+  answered, unused, for over two months.
+
+This changes `[Q3]` (who should own collecting it) from a question to ask cold into **a decision
+about who revives an existing proposal**: `#1683` already names a direction (OTel for the hard
+numbers, the statusline/pane signal for cheap liveness, explicitly not the undocumented endpoint)
+and a known blocker that's gone. It's Terje's own filing — reviving it is his call, not something
+this console starts on his behalf.
+
+## Still genuinely unknown — don't build on an assumption here
+
+- Whether `has_rate_limits` has actually improved since 2026-09-28 (urb-agents-maintainer's "fresher
+  process" theory was never tested) — worth one `agent-usage --json` fleet-wide check before relying
+  on the statusline file for anything, even as a stopgap.
+- Whether Claude Code's OpenTelemetry export is already wired up anywhere in the fleet's own
+  infrastructure (the `~/home` otel-collector this host already feeds for `sovdev-logger`'s OTLP
+  output is a plausible landing point) or whether `#1683` is still exactly where it was left — docs
+  only, nothing built.
+- Whether ops already has separate plans here, independent of `#1683`.
 
 ---
 
@@ -131,25 +171,29 @@ the bus token; no reason private host access should be treated more casually.
 
 ## Recommendation and order
 
-1. **Ask first, build nothing yet.** This goes to **ops-dev**, not urb-agents-maintainer — different
-   owner, different concern from the `urb events` contract questions in the sibling investigation.
-   Two questions, in one message: does a historical record of any of this already exist (even
-   informally, even just the statusline JSON files sitting unaggregated on each host), and if not,
-   is ops already planning one, or is this console actually the right place to build the display
-   layer once ops (or whoever has host reach) owns the collection?
-2. **Don't bundle this with the urb-agents-maintainer batch** in the sibling investigation — that
-   one is about the `urb events` bus contract; this is about host-level operational state and a
-   different recipient. Keep the two requests separate so neither answer blocks on the other.
-3. **No PLAN until `[Q1]`–`[Q3]` come back.** The shape of any PLAN here — what this console stores,
-   if anything, versus what it only displays — depends entirely on the answer, not on anything
-   decidable today.
-4. If ops confirms nothing historical exists and hands this console the collecting job too, that's
-   a materially bigger PLAN (new host-reach mechanism, new storage, new privacy review) than if ops
-   already owns collection and this is "just" a private read-only display page — size the PLAN only
-   after knowing which.
+Revised after finding `#1683` — this is no longer "ask ops-dev whether something exists," because
+it does, and Terje is the one who filed it.
+
+1. **Terje revives `terchris/urb-agents#1683` himself, or asks urb-agents-maintainer to**, now that
+   its one named blocker (`#1669`) is long since cleared. That issue already carries the real
+   decision this investigation would otherwise have had to make from scratch: OTel for tokens/cost,
+   the statusline/pane signal for cheap liveness, explicitly not the undocumented endpoint. Not this
+   console's call to restart someone else's two-month-old investigation — flagged here, not acted on.
+2. **Worth one direct check before anything else moves**: has `has_rate_limits` actually improved
+   fleet-wide since the 2/14 measurement on 2026-09-28 (urb-agents-maintainer's "fresher process"
+   theory was never tested)? A quick `agent-usage --json` fleet-wide answers it and tells whether the
+   statusline file is usable as a stopgap or still mostly empty.
+3. **This console's own role stays small and comes later**: once `#1683` picks a source (OTel vs.
+   statusline) and something exists to read from, this investigation's `[Q4]`/`[Q5]` (read interface,
+   private/phase-2 display) are what's left for a PLAN here — likely a read-only page, not a second
+   collector. Don't bundle that PLAN with the sibling investigation's urb-agents-maintainer batch —
+   different concern, and this one may not even need urb-agents-maintainer once `#1683` is resolved.
+4. **`[Q6]` stays open and matters more now that building this is plausible**: narrow with Terje what
+   he actually wants shown (quota trend? account-switching pattern? both?) before any PLAN, not after.
 
 ## Next Steps
 
-- [ ] Terje reviews this investigation
-- [ ] Send ops-dev the two questions in "Recommendation and order" item 1
-- [ ] Revisit `[Q6]` with Terje once the above answers are in — narrow to what he actually wants shown, not everything the commands expose
+- [ ] Terje reviews this investigation, and `#1683` itself
+- [ ] Terje decides whether to revive `#1683` (or ask urb-agents-maintainer to) — not this console's call to make for him
+- [ ] A fleet-wide `agent-usage --json` check: has the 2/14 `has_rate_limits` gap closed since 2026-09-28?
+- [ ] Revisit `[Q6]` with Terje once the above are in — narrow to what he actually wants shown, not everything the commands expose
