@@ -287,8 +287,9 @@ it does, and Terje is the one who filed it.
 
 - [ ] Terje reviews this investigation, and `#1683` itself
 - [x] Terje decided: OTel, private endpoint on the imac cluster, owned by a new `uis-observability` agent (`#2378` to ops-dev)
-- [ ] `uis-observability` exists → ask it for the endpoint
-- [ ] Ask urb-agents-maintainer for the OTel env in `urb agent-defaults`; pilot on one agent
+- [x] `uis-observability` exists (ops-dev, #2378: private repo, rc) → handed the OTel job over as a consumer's needs, design left to it: `terchris/urb-agents#2383`
+- [ ] `uis-observability` publishes a query endpoint + stable metric/label contract → then a PLAN here for the private page
+- [ ] Agent-side OTel env in `urb agent-defaults` — `uis-observability`'s call when to ask urb-agents-maintainer; console offered as pilot
 - [x] A fleet-wide `agent-usage --json` check — done 2026-12-03: gap not closed (3/17), and the readings are per-identity, not per-agent
 - [ ] Ask ops whether M1 (per-agent transcript parse, from `INVESTIGATE-system-token-load-spreading.md`) was ever run fleet-wide
 - [ ] Revisit `[Q6]` with Terje once the above are in — narrow to what he actually wants shown, not everything the commands expose
