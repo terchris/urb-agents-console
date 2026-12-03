@@ -18,7 +18,7 @@ should collect it at all, given it needs host-level reach this app's own collect
 **Goal**: Find out what already exists (even informally) before deciding whether this console
 builds anything, and if so, what exactly it would collect vs. only display.
 
-**Last Updated**: 2026-12-03
+**Last Updated**: 2026-12-03 (agent-usage check, OTel refresh)
 
 ---
 
@@ -150,6 +150,85 @@ this console starts on his behalf.
 
 ---
 
+## Update 2026-12-03 — the `agent-usage` check, ops-dev's point, and OTel refreshed
+
+### `agent-usage --json`, run fleet-wide 2026-12-03 (17 agents)
+
+| identity | 5h used | 7d used |
+|---|---|---|
+| `max` | 16% | 77% (`warn`) |
+| `rc` | 1% | no reading |
+
+- **The per-agent figures are the identity's figures, not the agent's.** ops-dev reads 16% / 77%,
+  exactly `max`'s; tor-agent's 10% is an older reading of the same shared window; every `max` agent
+  that has a 7d reading shows the same reset time. The quota belongs to the subscription.
+- **The statusline gap has not closed.** 3 of 17 agents have a 5h reading (ops-dev, tor-agent,
+  urb-agents-console), 5 of 17 have any reading at all; the rest are `null`, several 15+ hours old.
+  Roughly the 2/14 of 2026-09-28. Not usable as a source, even as a stopgap.
+
+### ops-dev's point (via Terje): agents sharing a subscription share a token, so per-agent usage can't be known
+
+**Right for quota, not for tokens.** The *quota percentage* is computed by Anthropic per account and
+cannot be split by agent. But *token counts* are recorded per process, on the host, by Claude Code
+itself — two independent sources, neither needing anything from Anthropic:
+
+1. **Session transcripts.** Every assistant turn in `<config-dir>/projects/*/*.jsonl` carries a
+   `usage` block (`input_tokens`, `output_tokens`, `cache_creation_input_tokens`,
+   `cache_read_input_tokens`). Each agent has its own config dir, so summing per dir is per agent.
+   Checked in this agent's own dir only.
+2. **OpenTelemetry** (below) — the same counts, pushed, tagged at the source.
+
+**This has already been done once.** ops's `~/home/ai-developer/plans/backlog/INVESTIGATE-system-token-load-spreading.md`
+(2026-08-27, asked by Terje) parsed ops's own transcripts — 730 sessions, 18,364 requests — and
+found **96% of tokens are cache reads** and **87% came from two long-lived sessions**. Its Phase 0
+lists "M1 — per-agent token consumption, ranked, the transcript parser from F1–F3, run on each
+machine" as an ops-owned measurement. Whether M1 was ever run fleet-wide is unknown here — ask ops.
+
+**What neither source gives:** an agent's share of the *quota*. Anthropic doesn't publish how
+token types weigh against the limit (cache reads very likely count differently from output), so
+the honest output is "agent X used N tokens, mostly cache reads — ranked against the others," not
+"agent X used 12% of `max`."
+
+**Privacy:** transcripts hold every agent's full conversation. Any collector must extract the
+`usage` numbers on the host and ship nothing else.
+
+### OpenTelemetry support, refreshed from the current Claude Code docs (code.claude.com/docs/en/monitoring-usage, read 2026-12-03)
+
+- **Enable:** `CLAUDE_CODE_ENABLE_TELEMETRY=1`, `OTEL_METRICS_EXPORTER=otlp|prometheus|console`,
+  `OTEL_LOGS_EXPORTER=otlp|console`, `OTEL_EXPORTER_OTLP_ENDPOINT` / `_PROTOCOL` / `_HEADERS`.
+  Traces exist as a beta (`CLAUDE_CODE_ENHANCED_TELEMETRY_BETA=1` + `OTEL_TRACES_EXPORTER`).
+  `OTEL_*` exporter vars in a repo's `.claude/settings.json` are ignored — set them in the
+  environment or managed settings.
+- **Metrics that matter here:** `claude_code.token.usage` (attribute `type` =
+  `input`/`output`/`cacheRead`/`cacheCreation`, plus `model`, `query_source`, `speed`, `effort`,
+  and `agent.name`/`skill.name`/`plugin.name`/`mcp_server.name` attribution), `claude_code.cost.usage`
+  (USD), `claude_code.session.count`, `claude_code.active_time.total`. Also lines of code, commits,
+  PRs, edit decisions.
+- **Events (logs):** `claude_code.api_request` carries `cost_usd`, documented as an **estimated**
+  cost — computed by Claude Code from list prices, not billing data, and not quota.
+- **Per-agent tagging:** `OTEL_RESOURCE_ATTRIBUTES="urb.agent=<id>,urb.identity=<max|rc>"` per agent
+  launch — custom keys can't override standard ones, no spaces/commas in values. `agent.name` in the
+  metrics is Claude Code's *subagent* name, not the fleet agent — the resource attribute is what
+  identifies the fleet agent.
+- **Cardinality controls:** `OTEL_METRICS_INCLUDE_SESSION_ID` (default on), `_ACCOUNT_UUID` (on),
+  `_VERSION`, `_ENTRYPOINT`, `_REPOSITORY` (off).
+- **Content logging is off by default** (`OTEL_LOG_USER_PROMPTS`, `OTEL_LOG_ASSISTANT_RESPONSES`,
+  `OTEL_LOG_TOOL_DETAILS`, `OTEL_LOG_TOOL_CONTENT`, `OTEL_LOG_RAW_API_BODIES`) — keep it off.
+- **Subscription plans:** the docs page doesn't say either way; ops's August investigation states
+  it "works on every plan." Not re-verified here.
+- **Headless `-p`:** not stated explicitly for metrics; `-p` is mentioned for trace propagation.
+- ⚠️ **Personal data by default:** standard attributes include `user.email` (when available),
+  `user.account_uuid`, `user.account_id`, `organization.id`. For the `rc` (Røde Kors) subscription
+  this is personal data under the organisation's AI rules (personvern, rule 5) even on a self-hosted
+  collector. Turn off what can be turned off (`OTEL_METRICS_INCLUDE_ACCOUNT_UUID=false`), check
+  whether `user.email` can be suppressed or dropped in the otel-collector, and clear it with the
+  AI-ansvarlig before wiring it up.
+- **Landing point:** the platform's otel-collector (OTLP :4317/:4318 → Prometheus/Loki), the one
+  sovdev-logger already targets. Nothing in `~/home` today sets `CLAUDE_CODE_ENABLE_TELEMETRY` for
+  any agent (grep, 2026-12-03) — it is still docs only.
+
+---
+
 ## The architecture mismatch, concretely
 
 This app's existing collector works because it has exactly one thing to poll — GitHub, reachable
@@ -179,10 +258,10 @@ it does, and Terje is the one who filed it.
    decision this investigation would otherwise have had to make from scratch: OTel for tokens/cost,
    the statusline/pane signal for cheap liveness, explicitly not the undocumented endpoint. Not this
    console's call to restart someone else's two-month-old investigation — flagged here, not acted on.
-2. **Worth one direct check before anything else moves**: has `has_rate_limits` actually improved
-   fleet-wide since the 2/14 measurement on 2026-09-28 (urb-agents-maintainer's "fresher process"
-   theory was never tested)? A quick `agent-usage --json` fleet-wide answers it and tells whether the
-   statusline file is usable as a stopgap or still mostly empty.
+2. ~~One direct check: has `has_rate_limits` improved since 2026-09-28?~~ **Done 2026-12-03: no**
+   (3/17 with a 5h reading), and `agent-usage` is per-identity anyway — see the update above. Drop
+   the statusline as a source. Per-agent *tokens* come from transcripts (today, no config) or OTel
+   (pushed, needs wiring and a privacy check); per-agent *quota share* is not obtainable.
 3. **This console's own role stays small and comes later**: once `#1683` picks a source (OTel vs.
    statusline) and something exists to read from, this investigation's `[Q4]`/`[Q5]` (read interface,
    private/phase-2 display) are what's left for a PLAN here — likely a read-only page, not a second
@@ -195,5 +274,7 @@ it does, and Terje is the one who filed it.
 
 - [ ] Terje reviews this investigation, and `#1683` itself
 - [ ] Terje decides whether to revive `#1683` (or ask urb-agents-maintainer to) — not this console's call to make for him
-- [ ] A fleet-wide `agent-usage --json` check: has the 2/14 `has_rate_limits` gap closed since 2026-09-28?
+- [x] A fleet-wide `agent-usage --json` check — done 2026-12-03: gap not closed (3/17), and the readings are per-identity, not per-agent
+- [ ] Ask ops whether M1 (per-agent transcript parse, from `INVESTIGATE-system-token-load-spreading.md`) was ever run fleet-wide
+- [ ] Before any OTel wiring: clear the `user.email`/account attributes with the AI-ansvarlig
 - [ ] Revisit `[Q6]` with Terje once the above are in — narrow to what he actually wants shown, not everything the commands expose
