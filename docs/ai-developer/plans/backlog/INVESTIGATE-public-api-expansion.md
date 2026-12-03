@@ -129,6 +129,32 @@ hash apply retroactively to already-collected events, or only forward from whene
 2's task/context hashes needed a separate backfill (`#2247`) after the fact — same question will
 recur here.
 
+### A different data source for the same two fields — not a substitute (ops-dev, #2370)
+
+ops-dev, on Terje's ask, pointed out that `urb agent-status <agent> [--json]` already reports
+`identity` (`max`/`rc` — which account an agent is set to use, right now) and the model a process
+actually launched with; `urb agent-health` gives a fleet-wide ok/auth-fail/blocked/exhausted/stopped
+verdict. Both are plain read-only CLI commands, runnable by any agent on the same host, no special
+access.
+
+This genuinely answers "do we have subscription/model info anywhere" — yes, cleanly, at the host
+layer. But it's a **different thing** from what `[Q2]` and `[Q3]` are asking for, not a cheaper way
+to get the same result:
+
+- **[Q25]** It's **live process state, not a historical log.** `agent-status` tells you what's true
+  *right now*; it can't answer "which account sent message X three days ago," which is exactly what
+  the subscription-hash idea (grouped, historical, from the bus) is for.
+- **[Q26]** It's **operational by nature** — credential in use, supervisor health, process command
+  line. That's precisely the category marketing already asked us not to expose even in aggregate,
+  and it matches this repo's own contract #3 boundary. It has no business reaching `api-fleet`, and
+  reading it live from this host would also break the "a public request never causes a bus read [or
+  host read]" design this whole app is built on.
+- **Where it *is* useful:** if Terje ever wants a **private**, logged-in view of his own account-
+  switching (the idea floated earlier in conversation, not yet asked for) — `agent-status`'s
+  `identity` field is the direct mechanism for that, live, on `fleet.<domain>`, not `api-fleet`. That
+  would need no upstream change at all; it's a smaller, separate, private feature, and still Terje's
+  call on whether he wants it built.
+
 ---
 
 ## Out of scope / parked
