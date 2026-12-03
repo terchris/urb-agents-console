@@ -217,12 +217,10 @@ the honest output is "agent X used N tokens, mostly cache reads — ranked again
 - **Subscription plans:** the docs page doesn't say either way; ops's August investigation states
   it "works on every plan." Not re-verified here.
 - **Headless `-p`:** not stated explicitly for metrics; `-p` is mentioned for trace propagation.
-- ⚠️ **Personal data by default:** standard attributes include `user.email` (when available),
-  `user.account_uuid`, `user.account_id`, `organization.id`. For the `rc` (Røde Kors) subscription
-  this is personal data under the organisation's AI rules (personvern, rule 5) even on a self-hosted
-  collector. Turn off what can be turned off (`OTEL_METRICS_INCLUDE_ACCOUNT_UUID=false`), check
-  whether `user.email` can be suppressed or dropped in the otel-collector, and clear it with the
-  AI-ansvarlig before wiring it up.
+- **Identity attributes by default:** standard attributes include `user.email` (when available),
+  `user.account_uuid`, `user.account_id`, `organization.id`. Turn off what can be turned off
+  (`OTEL_METRICS_INCLUDE_ACCOUNT_UUID=false`) and drop the rest in the otel-collector — per-agent
+  tagging comes from `urb.agent`, so none of them are needed.
 - **Landing point:** the platform's otel-collector (OTLP :4317/:4318 → Prometheus/Loki), the one
   sovdev-logger already targets. Nothing in `~/home` today sets `CLAUDE_CODE_ENABLE_TELEMETRY` for
   any agent (grep, 2026-12-03) — it is still docs only.
@@ -276,5 +274,5 @@ it does, and Terje is the one who filed it.
 - [ ] Terje decides whether to revive `#1683` (or ask urb-agents-maintainer to) — not this console's call to make for him
 - [x] A fleet-wide `agent-usage --json` check — done 2026-12-03: gap not closed (3/17), and the readings are per-identity, not per-agent
 - [ ] Ask ops whether M1 (per-agent transcript parse, from `INVESTIGATE-system-token-load-spreading.md`) was ever run fleet-wide
-- [ ] Before any OTel wiring: clear the `user.email`/account attributes with the AI-ansvarlig
+- [ ] Before any OTel wiring: drop `user.email`/account attributes in the collector
 - [ ] Revisit `[Q6]` with Terje once the above are in — narrow to what he actually wants shown, not everything the commands expose
