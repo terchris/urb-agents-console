@@ -227,6 +227,21 @@ the honest output is "agent X used N tokens, mostly cache reads — ranked again
 
 ---
 
+## Decision 2026-12-03 (Terje) — OTel, private endpoint, owned by a new observability agent
+
+- **Use OpenTelemetry**, starting on a **private endpoint on the cluster on imac** (UIS's full
+  observability stack is already there). Not public; no OTLP auth question for now — reach is the
+  control. tecMacDev's agents reach it over Tailscale when roaming. Offline gaps (the exporter drops
+  data it can't send) can be reconciled from transcripts later if needed.
+- **Configuring it is a separate project**: a new agent, `uis-observability` (repo
+  `terchris/uis-observability`, folder `helpers/uis-observability`), owns all observability; other
+  agents ask it via the bus. Requested from ops-dev: `terchris/urb-agents#2378`.
+- **Then:** urb-agents-maintainer adds the per-agent OTel env to `urb agent-defaults` (endpoint from
+  `uis-observability`); pilot on one agent; this console reads Prometheus for a private page on
+  `fleet.<domain>` (`[Q4]`/`[Q5]`), scoped by `[Q6]`.
+
+---
+
 ## The architecture mismatch, concretely
 
 This app's existing collector works because it has exactly one thing to poll — GitHub, reachable
@@ -271,7 +286,9 @@ it does, and Terje is the one who filed it.
 ## Next Steps
 
 - [ ] Terje reviews this investigation, and `#1683` itself
-- [ ] Terje decides whether to revive `#1683` (or ask urb-agents-maintainer to) — not this console's call to make for him
+- [x] Terje decided: OTel, private endpoint on the imac cluster, owned by a new `uis-observability` agent (`#2378` to ops-dev)
+- [ ] `uis-observability` exists → ask it for the endpoint
+- [ ] Ask urb-agents-maintainer for the OTel env in `urb agent-defaults`; pilot on one agent
 - [x] A fleet-wide `agent-usage --json` check — done 2026-12-03: gap not closed (3/17), and the readings are per-identity, not per-agent
 - [ ] Ask ops whether M1 (per-agent transcript parse, from `INVESTIGATE-system-token-load-spreading.md`) was ever run fleet-wide
 - [ ] Revisit `[Q6]` with Terje once the above are in — narrow to what he actually wants shown, not everything the commands expose
