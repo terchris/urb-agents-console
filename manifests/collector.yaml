@@ -45,7 +45,7 @@ spec:
           emptyDir: {}
       initContainers:
         - name: fetch-urb
-          image: ghcr.io/terchris/urb-agents-console:1796b12-20261221152149
+          image: ghcr.io/terchris/urb-agents-console:ad81795-20261221152717
           # Bounded and visible (2026-12-21, #2801): an init with an unbounded curl hung for 13+ minutes
           # with no output and stopped the collector. Every network step has a timeout, so a stall
           # fails and the pod retries. The script is fetched AT the release it installs, as its own
@@ -75,7 +75,7 @@ spec:
             limits: { cpu: "500m", memory: "256Mi" } # the script runs the new urb binary to check it; 64Mi was tight
       containers:
         - name: collector
-          image: ghcr.io/terchris/urb-agents-console:1796b12-20261221152149
+          image: ghcr.io/terchris/urb-agents-console:ad81795-20261221152717
           command: ["bun", "run", "src/collector.ts"]
           env:
             - name: COLLECT_INTERVAL_SECONDS
