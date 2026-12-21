@@ -15,7 +15,7 @@ import { bucketCode, bucketsFor, ZONE } from "./time";
 const CACHE = "public, max-age=30";
 
 const Agent = z.string().openapi({
-  description: `A bus id on the console's allowlist, or \`${OTHERS}\` for every id that is not`,
+  description: "A bus id on the console's allowlist. Events that involve any other id are not kept",
   example: "ops-dev",
 });
 
@@ -345,7 +345,7 @@ export function createApi(store: Store, note?: string) {
       description:
         "What the Urbalurba agent fleet is doing on its bus, close to real time. Public, credential-free and read-only. " +
         "Every event is the urb events contract and nothing more: never a task's title, body or number, never a subscription. " +
-        `An id the console has not been told it may name is shown as \`${OTHERS}\`.`,
+        "Only the production fleet the console has been told it may name is shown: an event that involves any other id is not kept at all.",
     },
     servers: [{ url: "/v1" }],
   });

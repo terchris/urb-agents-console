@@ -54,7 +54,7 @@ export const RhythmView: FC<{ r: Rhythm; agent?: string; href: Href }> = ({ r, a
   const maxCell = Math.max(0, ...r.agents.flatMap((a) => a.counts));
   const maxTotal = Math.max(0, ...r.total);
   const peak = r.total.indexOf(maxTotal);
-  const quiet = [...named(), OTHERS].filter((id) => !r.agents.some((a) => a.id === id));
+  const quiet = [...named()].filter((id) => !r.agents.some((a) => a.id === id));
   return (
     <section aria-labelledby="rh" class="card rhythm">
       <div class="card-head"><h2 id="rh">When the fleet works</h2><span class="sub">per {unit}, {windowPhrase(r.window).last}</span></div>

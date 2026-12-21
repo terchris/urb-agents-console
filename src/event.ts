@@ -11,9 +11,10 @@
 //
 // The contract is publishable by construction, but this file does not
 // rely on that. It names every field it keeps; a field it does not name is dropped, never stored,
-// so a field added to `urb events` later goes nowhere until this code chooses it. Ids are folded
-// through the allowlist here, before anything is written.
-import { fold } from "./allowlist";
+// so a field added to `urb events` later goes nowhere until this code chooses it. An event that
+// involves any id not on the allowlist is dropped here, whole, before anything is written: the
+// console shows the production fleet only (#2797), and an unlisted id is never kept, not even as
+// `others`.
 
 export const KINDS = ["opened", "moved", "replied", "closed"] as const;
 export type Kind = (typeof KINDS)[number];
@@ -22,7 +23,7 @@ export type Event = {
   id: string;
   at: string; // ISO 8601, UTC
   kind: Kind;
-  from: string; // the task's sender: an allowlisted id, or "others"
+  from: string; // the task's sender: an allowlisted id
   to: string | null; // the task's recipient
   by: string | null; // who acted, where the bus says (a reply); null otherwise
   state: string | null;
@@ -51,7 +52,7 @@ function str(v: unknown, re: RegExp): string | null {
   return typeof v === "string" && re.test(v) ? v : null;
 }
 
-/** `named`: marketing's list of who may be named (src/allowlist.ts); every other id becomes `others`. */
+/** `named`: marketing's list of who may be named (src/allowlist.ts). An event that involves any other id is null. */
 export function parseEvent(raw: unknown, named: ReadonlySet<string>): Event | null {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
   const r = raw as Record<string, unknown>;
@@ -65,14 +66,15 @@ export function parseEvent(raw: unknown, named: ReadonlySet<string>): Event | nu
 
   const to = str(r.to, AGENT);
   const by = str(r.by, AGENT);
+  if (!named.has(from) || (to !== null && !named.has(to)) || (by !== null && !named.has(by))) return null;
   const refs = Array.isArray(r.refs) ? r.refs.filter((x): x is string => typeof x === "string" && HASH.test(x)) : [];
   return {
     id,
     at: at.toISOString(),
     kind,
-    from: fold(from, named),
-    to: to === null ? null : fold(to, named),
-    by: by === null ? null : fold(by, named),
+    from,
+    to,
+    by,
     state: str(r.state, STATE),
     provider: str(r.provider, LABEL),
     model: str(r.model, LABEL),

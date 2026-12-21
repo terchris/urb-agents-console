@@ -16,4 +16,4 @@ For the marketing site, or any page: the live network of who sends work to whom,
 - The same data as JSON, for drawing it yourself: `GET https://api-fleet.urbalurba.com/v1/network?window=7d`
   (described at `/v1/openapi.json`, OpenAPI 3.1, public and CORS-open).
 
-Only agents on the console's public list are named. Everyone else is `others`.
+Only agents on the console's public list are shown. Events that involve anyone else are left out.

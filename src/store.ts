@@ -90,12 +90,17 @@ export interface WritableStore extends Store {
   prune(before: Date): Promise<number>;
   /** The last naming list saved, or null if there has never been one. */
   getNamed(): Promise<ReadonlySet<string> | null>;
-  /** Save the naming list, and fold every stored id that is no longer on it into `others`,
-   *  atomically. Returns the number of events changed. */
-  setNamed(named: ReadonlySet<string>): Promise<number>;
+  /** Save the naming list, atomically with what it means for the stored events (#2797): when the
+   *  list GAINED an id, or an `others` row from before #2797 is still stored, empty the events and
+   *  clear the mark, so the next collect re-reads the whole window under the new list (`rebuilt`).
+   *  Otherwise delete every event that involves an id no longer on it. */
+  setNamed(named: ReadonlySet<string>): Promise<NamedResult>;
 }
 
 const MARK = "events";
+
+/** What setNamed did to the stored events: how many it removed, and whether it emptied them for a re-collect. */
+export type NamedResult = { removed: number; rebuilt: boolean };
 
 // The wire protocol allows at most 65,535 parameters in one query (imac measured a full-retention
 // backfill crossing it, #2247: 12 columns per row times a few thousand rows in one INSERT). 2,000
@@ -309,24 +314,30 @@ export class PgStore implements WritableStore {
     return row ? new Set(row.ids as string[]) : null;
   }
 
-  async setNamed(named: ReadonlySet<string>): Promise<number> {
+  async setNamed(named: ReadonlySet<string>): Promise<NamedResult> {
     return this.sql.begin(async (tx) => {
+      const [prev] = await tx`SELECT ids FROM naming WHERE name = 'named' FOR UPDATE`;
+      const before = prev ? new Set(prev.ids as string[]) : null;
       // sql.array(): a plain JS array would be sent as "a,b", which Postgres rejects as an array
       const list = tx.array([...named], "text");
-      const keep = tx.array([...named, OTHERS], "text");
       await tx`
         INSERT INTO naming (name, ids, fetched) VALUES ('named', ${list}, now())
         ON CONFLICT (name) DO UPDATE SET ids = excluded.ids, fetched = now()`;
-      const changed = await tx`
-        UPDATE events SET
-          from_id = CASE WHEN from_id = ANY(${keep}) THEN from_id ELSE ${OTHERS} END,
-          to_id   = CASE WHEN to_id IS NULL OR to_id = ANY(${keep}) THEN to_id ELSE ${OTHERS} END,
-          by_id   = CASE WHEN by_id IS NULL OR by_id = ANY(${keep}) THEN by_id ELSE ${OTHERS} END
-        WHERE NOT (from_id = ANY(${keep}))
-           OR (to_id IS NOT NULL AND NOT (to_id = ANY(${keep})))
-           OR (by_id IS NOT NULL AND NOT (by_id = ANY(${keep})))
+      const gained = before !== null && [...named].some((id) => !before.has(id));
+      const [stale] = await tx`
+        SELECT 1 AS x FROM events WHERE from_id = ${OTHERS} OR to_id = ${OTHERS} OR by_id = ${OTHERS} LIMIT 1`;
+      if (gained || stale) {
+        const gone = await tx`DELETE FROM events RETURNING id`;
+        await tx`DELETE FROM collector_mark WHERE name = ${MARK}`;
+        return { removed: gone.length, rebuilt: true };
+      }
+      const gone = await tx`
+        DELETE FROM events
+        WHERE NOT (from_id = ANY(${list}))
+           OR (to_id IS NOT NULL AND NOT (to_id = ANY(${list})))
+           OR (by_id IS NOT NULL AND NOT (by_id = ANY(${list})))
         RETURNING id`;
-      return changed.length;
+      return { removed: gone.length, rebuilt: false };
     });
   }
 
@@ -545,16 +556,20 @@ export class MemoryStore implements WritableStore {
     return this.named;
   }
 
-  async setNamed(named: ReadonlySet<string>): Promise<number> {
+  async setNamed(named: ReadonlySet<string>): Promise<NamedResult> {
+    const before = this.named;
     this.named = new Set(named);
-    const keep = (id: string | null) => (id === null || id === OTHERS || named.has(id) ? id : OTHERS);
-    let n = 0;
-    this.events = this.events.map((e) => {
-      const f = { ...e, from: keep(e.from)!, to: keep(e.to), by: keep(e.by) };
-      if (f.from !== e.from || f.to !== e.to || f.by !== e.by) n++;
-      return f;
-    });
-    return n;
+    const gained = before !== null && [...named].some((id) => !before.has(id));
+    const stale = this.events.some((e) => e.from === OTHERS || e.to === OTHERS || e.by === OTHERS);
+    const n = this.events.length;
+    if (gained || stale) {
+      this.events = [];
+      this.mark = null;
+      return { removed: n, rebuilt: true };
+    }
+    const ok = (id: string | null) => id === null || named.has(id);
+    this.events = this.events.filter((e) => ok(e.from) && ok(e.to) && ok(e.by));
+    return { removed: n - this.events.length, rebuilt: false };
   }
 
   async prune(before: Date): Promise<number> {

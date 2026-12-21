@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { OTHERS, SNAPSHOT } from "./allowlist";
 import { collectOnce as collectWith, DEFAULT_RETENTION_DAYS, OVERLAP_MS, prune, refreshNaming, sinceArg, spawnSelfUpdate, spawnUrb, type Urb } from "./collector";
 import { MemoryStore, type WritableStore } from "./store";
+import { parseEvent } from "./event";
 
 const collectOnce = (s: WritableStore, urb: Urb) => collectWith(s, urb, SNAPSHOT);
 
@@ -32,11 +33,12 @@ test("a run inserts, moves the mark to the newest event, and a re-run adds nothi
   expect(await collectOnce(s, urb)).toMatchObject({ since: "2026-09-28T06:55:00.000Z", inserted: 0, mark: "2026-09-28T07:05:00.000Z" });
 });
 
-test("an unlisted id is stored as others, and a bad row is counted, not stored", async () => {
+test("an event with an unlisted id and a bad row are both counted as dropped, not stored (#2797)", async () => {
   const s = new MemoryStore();
-  const t = await collectOnce(s, urbOf([row("a", "2026-09-28T07:00:00Z", { from: "rc-eval" }), { id: "x" }]));
-  expect(t).toMatchObject({ fetched: 2, inserted: 1, dropped: 1 });
-  expect(s.events[0]!.from).toBe(OTHERS);
+  const t = await collectOnce(s, urbOf([row("a", "2026-09-28T07:00:00Z", { from: "rc-eval" }), row("b", "2026-09-28T07:01:00Z"), { id: "x" }]));
+  expect(t).toMatchObject({ fetched: 3, inserted: 1, dropped: 2 });
+  expect(s.events.map((e) => e.id)).toEqual(["b"]);
+  expect(s.events.some((e) => e.from === OTHERS)).toBe(false);
 });
 
 test("a failing urb or output that is not JSON leaves the mark where it was", async () => {
@@ -91,20 +93,47 @@ test("naming: marketing's list is saved; if it cannot be read, the saved one is 
   const down = async (): Promise<ReadonlySet<string>> => { throw new Error("marketing unreachable"); };
   expect(await refreshNaming(s, down)).toBeNull(); // the caller must not collect
   const up = await refreshNaming(s, async () => new Set(["ops-dev", "imac"]));
-  expect(up).toMatchObject({ source: "marketing", changed: 0 });
+  expect(up).toMatchObject({ source: "marketing", removed: 0, rebuilt: false });
   expect([...(await s.getNamed())!].sort()).toEqual(["imac", "ops-dev"]);
   const fallback = await refreshNaming(s, down);
   expect(fallback?.source).toBe("saved");
   expect([...fallback!.list].sort()).toEqual(["imac", "ops-dev"]);
 });
 
-test("naming: an id that leaves marketing's list is folded out of what is already stored", async () => {
+test("naming: an id that leaves marketing's list takes its stored events with it", async () => {
   const s = new MemoryStore();
   await refreshNaming(s, async () => new Set(["ops-dev", "imac"]));
-  await collectOnce(s, urbOf([row("a", "2026-09-28T07:00:00Z", { from: "ops-dev", to: "imac", by: "imac" })]));
+  await collectOnce(s, urbOf([
+    row("a", "2026-09-28T07:00:00Z", { from: "ops-dev", to: "imac", by: "imac" }),
+    row("b", "2026-09-28T07:01:00Z", { from: "ops-dev", to: null, by: null }),
+  ]));
   const n = await refreshNaming(s, async () => new Set(["ops-dev"]));
-  expect(n?.changed).toBe(1);
-  expect(s.events[0]).toMatchObject({ from: "ops-dev", to: OTHERS, by: OTHERS });
+  expect(n).toMatchObject({ removed: 1, rebuilt: false });
+  expect(s.events.map((e) => e.id)).toEqual(["b"]);
+  expect(await s.getMark()).not.toBeNull(); // no re-collect needed
+});
+
+test("naming: an id that joins the list empties the store and clears the mark, so its history is re-collected", async () => {
+  const s = new MemoryStore();
+  const n1 = await refreshNaming(s, async () => new Set(["ops-dev"]));
+  const urb = urbOf([row("a", "2026-09-28T07:00:00Z", { from: "ops-dev", to: "imac", by: null }), row("b", "2026-09-28T07:01:00Z", { from: "ops-dev", to: null, by: null })]);
+  await collectWith(s, urb, n1!.list);
+  expect(s.events.map((e) => e.id)).toEqual(["b"]);
+  const n2 = await refreshNaming(s, async () => new Set(["ops-dev", "imac"]));
+  expect(n2).toMatchObject({ removed: 1, rebuilt: true });
+  expect(await s.getMark()).toBeNull();
+  await collectWith(s, urb, n2!.list);
+  expect(s.events.map((e) => e.id).sort()).toEqual(["a", "b"]);
+  expect(await refreshNaming(s, async () => new Set(["ops-dev", "imac"]))).toMatchObject({ removed: 0, rebuilt: false }); // the same list again changes nothing
+});
+
+test("naming: an others row left from before #2797 forces one rebuild, even when the list did not change", async () => {
+  const s = new MemoryStore();
+  await refreshNaming(s, async () => new Set(["ops-dev"]));
+  await s.collect([{ ...parseEvent({ ...row("old", "2026-09-28T07:00:00Z"), from: "ops-dev" }, new Set(["ops-dev"]))!, to: OTHERS }], new Date("2026-09-28T07:00:00Z"));
+  expect(await refreshNaming(s, async () => new Set(["ops-dev"]))).toMatchObject({ removed: 1, rebuilt: true });
+  expect(s.events).toEqual([]);
+  expect(await s.getMark()).toBeNull();
 });
 
 // The real process boundary, with the fake urb standing in.

@@ -4,22 +4,23 @@
 // the window, so a reader learns where each one is and nothing jumps when data arrives. A link is
 // a quadratic curve that bends to the right of its direction of travel, so A→B and B→A never lie
 // on top of each other. Widths and radii are square-root scaled, so area, not length, tracks count.
-import { named, OTHERS } from "./allowlist";
+import { named } from "./allowlist";
 import type { Link, Network } from "./store";
 
 // Neighbours on the circle are agents that often work together: Terje and the coordinators at the
 // top, the platform agents next, then the products. Any allowlisted id missing here is placed
-// before `others`, which always comes last.
+// last. There is no `others` place: an unlisted id is not kept at all (#2797).
 export const ORDER = [
-  "terje", "ops-dev", "urb-agents-maintainer", "ops", "imac", "tor-agent", "assist",
-  "atlas", "dev-templates", "devcontainer-toolbox", "sovdev-logger", "client-provisioning",
-  "noclickops", "marketing", "urb-agents-console",
+  "terje", "urb-researcher", "ops-dev", "urb-agents-maintainer", "ops", "ops-sec", "imac",
+  "tor-agent", "uis-observability", "assist", "atlas", "dev-templates", "devcontainer-toolbox",
+  "sovdev-logger", "client-provisioning", "noclickops", "ollacrm", "urbalurba", "mimer",
+  "marketing", "urb-agents-console",
 ];
 
 export function layoutOrder(allow: ReadonlySet<string> = named()): string[] {
   const known = ORDER.filter((id) => allow.has(id));
   const rest = [...allow].filter((id) => !ORDER.includes(id));
-  return [...known, ...rest, OTHERS];
+  return [...known, ...rest];
 }
 
 export type Point = { x: number; y: number };

@@ -139,19 +139,30 @@ for (const [name, make] of stores) {
       expect((await s.readEvents({ limit: 10, agent: "imac" })).map((e) => e.id)).toEqual(["2", "1"]);
     });
 
-    test("setNamed saves the list and folds stored ids that left it, on every end", async () => {
+    test("setNamed saves the list and deletes the events of ids that left it, on every end", async () => {
       expect(await s.getNamed()).toBeNull();
       await s.collect([
-        ev("1", "2026-09-28T07:00:00.000Z", { from: "ops-dev", to: "imac", by: "imac" }),
-        ev("2", "2026-09-28T07:01:00.000Z", { from: "atlas", to: "ops-dev", by: null }),
-        ev("3", "2026-09-28T07:02:00.000Z", { from: "others", to: null, by: null }),
-      ], null);
-      expect(await s.setNamed(new Set(["ops-dev", "atlas"]))).toBe(1); // imac left the list
+        ev("1", "2026-09-28T07:00:00.000Z", { from: "ops-dev", to: "imac", by: null }),
+        ev("2", "2026-09-28T07:01:00.000Z", { from: "atlas", to: "ops-dev", by: "imac" }),
+        ev("3", "2026-09-28T07:02:00.000Z", { from: "atlas", to: "ops-dev", by: null }),
+      ], new Date("2026-09-28T07:02:00.000Z"));
+      expect(await s.setNamed(new Set(["ops-dev", "atlas", "imac"]))).toEqual({ removed: 0, rebuilt: false }); // the first list: nothing gained
+      expect(await s.setNamed(new Set(["ops-dev", "atlas"]))).toEqual({ removed: 2, rebuilt: false }); // imac left the list
       expect([...(await s.getNamed())!].sort()).toEqual(["atlas", "ops-dev"]);
-      const e = await s.readEvents({ limit: 10 });
-      expect(e.find((x) => x.id === "1")).toMatchObject({ from: "ops-dev", to: "others", by: "others" });
-      expect(e.find((x) => x.id === "2")).toMatchObject({ from: "atlas", to: "ops-dev" });
-      expect(await s.setNamed(new Set(["ops-dev", "atlas"]))).toBe(0); // nothing left to fold
+      expect((await s.readEvents({ limit: 10 })).map((e) => e.id)).toEqual(["3"]);
+      expect(await s.getMark()).not.toBeNull();
+      expect(await s.setNamed(new Set(["ops-dev", "atlas"]))).toEqual({ removed: 0, rebuilt: false });
+    });
+
+    test("setNamed empties the events and clears the mark when the list gains an id, or an others row is stored", async () => {
+      await s.setNamed(new Set(["ops-dev"]));
+      await s.collect([ev("1", "2026-09-28T07:00:00.000Z", { from: "ops-dev", to: null, by: null })], new Date("2026-09-28T07:00:00.000Z"));
+      expect(await s.setNamed(new Set(["ops-dev", "imac"]))).toEqual({ removed: 1, rebuilt: true });
+      expect(await s.readEvents({ limit: 10 })).toEqual([]);
+      expect(await s.getMark()).toBeNull();
+      await s.collect([ev("2", "2026-09-28T07:01:00.000Z", { from: "ops-dev", to: "others", by: null })], new Date("2026-09-28T07:01:00.000Z"));
+      expect(await s.setNamed(new Set(["ops-dev", "imac"]))).toEqual({ removed: 1, rebuilt: true }); // a row from before #2797
+      expect(await s.getMark()).toBeNull();
     });
 
     test("prune deletes only what is older than the cut", async () => {

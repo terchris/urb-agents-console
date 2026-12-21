@@ -2,16 +2,16 @@ import { expect, test } from "bun:test";
 import { OTHERS, SNAPSHOT as ALLOWLIST } from "./allowlist";
 import { BOX, curve, layout, layoutOrder, linkWidth, nodeRadius, positions } from "./network";
 
-test("every allowlisted agent has a fixed place, and others comes last", () => {
+test("every allowlisted agent has a fixed place, and there is no others place (#2797)", () => {
   const order = layoutOrder();
-  expect(new Set(order)).toEqual(new Set([...ALLOWLIST, OTHERS]));
-  expect(order[order.length - 1]).toBe(OTHERS);
+  expect(new Set(order)).toEqual(new Set(ALLOWLIST));
+  expect(order).not.toContain(OTHERS);
   expect(order[0]).toBe("terje");
 });
 
-test("an agent missing from the curated order is still placed, before others", () => {
+test("an agent missing from the curated order is still placed, last", () => {
   const order = layoutOrder(new Set(["ops-dev", "brand-new"]));
-  expect(order).toEqual(["ops-dev", "brand-new", OTHERS]);
+  expect(order).toEqual(["ops-dev", "brand-new"]);
 });
 
 test("positions are on the circle, the first at the top", () => {

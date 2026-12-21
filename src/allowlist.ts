@@ -6,11 +6,17 @@
 // terchris/marketing, the same file marketing's own pages use (#1687). One list, not two copies.
 // Adding an id there is still an exposure decision, and it is Terje's.
 //
-// Every other id is folded into OTHERS by the collector BEFORE the row is written, so an unlisted
-// id never reaches Postgres, the API or the page. When an id is REMOVED from the list, the rows
-// already stored for it are folded too (store.setNamed). If marketing's list cannot be read, the
-// collector keeps the last list it had, and with no list at all it does not collect: it never
-// falls back to naming everyone (src/collector.ts).
+// An event that involves any other id is DROPPED by the collector before anything is written, so
+// an unlisted id never reaches Postgres, the API or the page, not even as `others`: the console
+// shows the production fleet only (Terje, via #2797, 2026-12-21). When an id is REMOVED from the
+// list, its stored events are deleted; when one is ADDED, the store is emptied and re-collected so
+// it gets its history (store.setNamed). If marketing's list cannot be read, the collector keeps the
+// last list it had, and with no list at all it does not collect: it never falls back to naming
+// everyone (src/collector.ts).
+//
+// OTHERS is what an unlisted id was folded into before #2797. No new row carries it, and setNamed
+// rebuilds when it finds an old one. It stays so that `agent=others` is still a valid query
+// (answered with nothing), and so the page renders it plainly if it ever did appear.
 export const OTHERS = "others";
 
 /**

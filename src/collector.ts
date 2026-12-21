@@ -14,7 +14,7 @@
 // bad run; the primary key makes asking twice harmless. A failing self-update is the same: logged,
 // not fatal, and tried again next hour.
 import { setNamed } from "./allowlist";
-import { DIRECTORY_URL, fetchDirectory, sameList } from "./directory";
+import { DIRECTORY_URL, fetchDirectory } from "./directory";
 import { parseEvents } from "./event";
 import { PgStore, type WritableStore } from "./store";
 
@@ -89,21 +89,22 @@ export function spawnSelfUpdate(bin: string, timeoutMs: number): SelfUpdate {
 /** How often the collector re-reads marketing's list of who may be named. */
 export const NAMING_EVERY_MS = 60 * 60_000;
 
-export type Naming = { list: ReadonlySet<string>; changed: number; source: "marketing" | "saved" } | null;
+export type Naming = { list: ReadonlySet<string>; removed: number; rebuilt: boolean; source: "marketing" | "saved" } | null;
 
 /**
- * The list to fold with: marketing's, when it can be read (saved, and folding stored ids that left
- * it); otherwise the last one saved; otherwise null, and the caller must not collect.
+ * The list to collect with: marketing's, when it can be read (saved, with the stored events brought
+ * in line: see setNamed); otherwise the last one saved; otherwise null, and the caller must not collect.
  */
 export async function refreshNaming(store: WritableStore, load: () => Promise<ReadonlySet<string>>): Promise<Naming> {
   try {
     const list = await load();
-    const saved = await store.getNamed();
-    const changed = saved && sameList(saved, list) ? 0 : await store.setNamed(list);
-    return { list, changed, source: "marketing" };
+    // Every refresh, not only on a change: setNamed is also what finds an `others` row left from
+    // before #2797 and rebuilds. When nothing changed it deletes nothing.
+    const { removed, rebuilt } = await store.setNamed(list);
+    return { list, removed, rebuilt, source: "marketing" };
   } catch {
     const saved = await store.getNamed();
-    return saved ? { list: saved, changed: 0, source: "saved" } : null;
+    return saved ? { list: saved, removed: 0, rebuilt: false, source: "saved" } : null;
   }
 }
 
@@ -154,7 +155,7 @@ async function main() {
         named = n.list;
         setNamed(n.list);
         lastNaming = Date.now();
-        log({ level: n.source === "marketing" ? "info" : "warn", msg: "naming list", source: n.source, ids: n.list.size, refolded: n.changed });
+        log({ level: n.source === "marketing" ? "info" : "warn", msg: "naming list", source: n.source, ids: n.list.size, removed: n.removed, rebuilt: n.rebuilt });
       } else {
         log({ level: "error", msg: "no naming list: marketing's agents.json unreadable and none saved; not collecting", url: DIRECTORY_URL });
       }

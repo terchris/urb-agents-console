@@ -22,9 +22,12 @@ test("a field the contract does not name is dropped, never stored", () => {
   expect(Object.keys(e!).sort()).toEqual([...EVENT_FIELDS].sort());
 });
 
-test("an id not on the allowlist is folded to others, on both ends", () => {
-  expect(parseEvent({ ...row, from: "rc-eval", to: "someone-new", by: "urbalurba" })).toMatchObject({ from: OTHERS, to: OTHERS, by: OTHERS });
-  expect(parseEvent({ ...row, to: "urbalurba" })).toMatchObject({ from: "ops-dev", to: OTHERS });
+test("an event that involves an id not on the allowlist is dropped whole, on any end (#2797)", () => {
+  expect(parseEvent({ ...row, from: "rc-eval" })).toBeNull();
+  expect(parseEvent({ ...row, to: "someone-new" })).toBeNull();
+  expect(parseEvent({ ...row, by: "someone-new" })).toBeNull();
+  expect(parseEvent({ ...row, from: OTHERS })).toBeNull(); // not even an id that happens to be called others
+  expect(parseEvent({ ...row, to: null, by: null })).toMatchObject({ from: "ops-dev", to: null, by: null });
 });
 
 test("terje is shown by name, by his own decision (#1663)", () => {
