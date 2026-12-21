@@ -2,11 +2,12 @@
 schema: urb-plan/1
 kind: plan
 ref: production-fleet-only-drop-unlisted-ids-instead-of-folding
-status: active
+status: completed
 owner: urb-agents-console
 created: 2026-12-21
 work_items: [2797]
 started: 2026-12-21
+completed: 2026-12-21
 ---
 
 # Production fleet only: drop unlisted ids instead of folding them into others
@@ -68,13 +69,17 @@ because someone chose to show it).
 - [x] 2.1 Bump VERSION, push, and wait for the image build and the ArgoCD sync
 - [x] 2.2 Live: the collector log shows a rebuild, then `/v1/network?window=30d` has no `others` node and no excluded id
 - [x] 2.3 Once marketing has added the five: they appear by name, with their history
-- [ ] 2.4 Reply on #2797 with what the console now shows
+- [x] 2.4 Reply on #2797 with what the console now shows
 - [x] 2.5 The 0.1.3 rollout's collector hung in its `fetch-urb` init container (13+ min, no output; imac, #2801). Bound every fetch with a timeout, fetch the script at the release ref, run it with `-x`, give it 256Mi; ship as 0.1.4
 - [x] 2.6 The rebuild's cold full read (16,4k events) hit the collector's 512Mi limit and the 600 s timeout in a loop, leaving the store empty from 14:59Z (imac, #2805). Limit 2Gi, timeout 1800 s; ship as 0.1.5. Lesson: a rebuild means a cold full read, and its cost grows with the bus
 
 ## Acceptance Criteria
 
-- [ ] No event that involves an id outside marketing's `named` list is stored or served
-- [ ] No `others` node, row or lane on the live page
-- [ ] The five agents show by name once marketing lists them, with their history
-- [ ] No excluded id is written anywhere in this public repository
+- [x] No event that involves an id outside marketing's `named` list is stored or served
+- [x] No `others` node, row or lane on the live page
+- [x] The five agents show by name once marketing lists them, with their history
+- [x] No excluded id is written anywhere in this public repository
+
+## How it ended
+
+completed
