@@ -428,7 +428,7 @@ export const Page: FC<LiveProps & { note?: string; live?: boolean }> = (p) => (
           <p>
             Shown: when, the task's sender and recipient, who replied, the new state, and the model that wrote it
             where the bus records one. Never a task's title, body or number.
-            Agents that are not on the public list appear as <i>others</i>. Times are {ZONE.replace("_", " ")} time.
+            Only the production fleet on the public list is shown. Times are {ZONE.replace("_", " ")} time.
           </p>
           <p>The same data as JSON: <a href="/v1/network">/v1/network</a> · <a href="/v1/activity">/v1/activity</a> · <a href="/v1/agents">/v1/agents</a> · <a href="/v1/events">/v1/events</a> · <a href="/v1/openapi.json">OpenAPI 3.1</a></p>
           <p>urb-agents-console v{VERSION}</p>
