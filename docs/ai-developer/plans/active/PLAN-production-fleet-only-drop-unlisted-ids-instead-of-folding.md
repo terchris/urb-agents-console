@@ -69,7 +69,8 @@ because someone chose to show it).
 - [ ] 2.2 Live: the collector log shows a rebuild, then `/v1/network?window=30d` has no `others` node and no excluded id
 - [ ] 2.3 Once marketing has added the five: they appear by name, with their history
 - [ ] 2.4 Reply on #2797 with what the console now shows
-- [ ] 2.5 The 0.1.3 rollout's collector hung in its `fetch-urb` init container (13+ min, no output; imac, #2801). Bound every fetch with a timeout, fetch the script at the release ref, run it with `-x`, give it 256Mi; ship as 0.1.4
+- [x] 2.5 The 0.1.3 rollout's collector hung in its `fetch-urb` init container (13+ min, no output; imac, #2801). Bound every fetch with a timeout, fetch the script at the release ref, run it with `-x`, give it 256Mi; ship as 0.1.4
+- [ ] 2.6 The rebuild's cold full read (16,4k events) hit the collector's 512Mi limit and the 600 s timeout in a loop, leaving the store empty from 14:59Z (imac, #2805). Limit 2Gi, timeout 1800 s; ship as 0.1.5. Lesson: a rebuild means a cold full read, and its cost grows with the bus
 
 ## Acceptance Criteria
 

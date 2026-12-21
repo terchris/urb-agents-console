@@ -84,8 +84,9 @@ spec:
               value: "3650" # ~10 years: the whole bus's history is ~1700 tasks, ~6750 replies
                             # (urb stats, 2026-12-01) — nothing here is large enough to need pruning
             - name: URB_TIMEOUT_SECONDS
-              value: "600" # a full-retention backfill takes minutes, not the ~55s "every - 5s" the
-                           # routine tick used to allow; measured failing in a SIGTERM loop, #2247
+              value: "1800" # a full-retention backfill takes minutes, not the ~55s "every - 5s" the
+                            # routine tick used to allow; measured failing in a SIGTERM loop, #2247.
+                            # 600 -> 1800 on 2026-12-21 (#2805): 16k events, killed at 600 s in the pod
             - name: HOME
               value: /home/collector
             - name: URB_BIN
@@ -108,5 +109,7 @@ spec:
             # 200m/128Mi after #2247 measured a full-retention backfill pegging both ceilings
             # (CPU throttling alone was enough to push it past the old timeout, on top of the
             # timeout fix above) — headroom for the rare large read, not the steady state.
+            # 512Mi -> 2Gi on 2026-12-21 (imac, #2805): a full read of 16,4k events sat at 511Mi of
+            # 512Mi, crawled, and was killed at the timeout. The limit is headroom for that rare read.
             requests: { cpu: "10m", memory: "48Mi" }
-            limits: { cpu: "1", memory: "512Mi" }
+            limits: { cpu: "1", memory: "2Gi" }
