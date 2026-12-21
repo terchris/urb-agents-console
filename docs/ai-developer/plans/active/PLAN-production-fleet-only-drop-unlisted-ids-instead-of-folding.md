@@ -65,10 +65,11 @@ because someone chose to show it).
 
 ## Phase 2: ship and check
 
-- [ ] 2.1 Bump VERSION, push, and wait for the image build and the ArgoCD sync
+- [x] 2.1 Bump VERSION, push, and wait for the image build and the ArgoCD sync
 - [ ] 2.2 Live: the collector log shows a rebuild, then `/v1/network?window=30d` has no `others` node and no excluded id
 - [ ] 2.3 Once marketing has added the five: they appear by name, with their history
 - [ ] 2.4 Reply on #2797 with what the console now shows
+- [ ] 2.5 The 0.1.3 rollout's collector hung in its `fetch-urb` init container (13+ min, no output; imac, #2801). Bound every fetch with a timeout, fetch the script at the release ref, run it with `-x`, give it 256Mi; ship as 0.1.4
 
 ## Acceptance Criteria
 

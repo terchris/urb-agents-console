@@ -46,12 +46,22 @@ spec:
       initContainers:
         - name: fetch-urb
           image: ghcr.io/terchris/urb-agents-console:710f744-20261221143407
+          # Bounded and visible (2026-12-21, #2801): an init with an unbounded curl hung for 13+ minutes
+          # with no output and stopped the collector. Every network step has a timeout, so a stall
+          # fails and the pod retries. The script is fetched AT the release it installs, as its own
+          # header asks (#2648), and runs with -x, so a hang shows where it is.
           command:
             - sh
             - -c
             - |
-              curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github.raw" \
-                "https://api.github.com/repos/terchris/urb-agents/contents/host/pod/fetch-urb.sh" | sh
+              set -eu
+              api=https://api.github.com/repos/terchris/urb-agents/contents
+              get() { curl -fsSL --connect-timeout 20 --max-time 60 -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github.raw" "$@"; }
+              release=$(get "$api/fleet/cli-version" | sed -n 's/^release: *//p')
+              [ -n "$release" ] || { echo "fetch-urb: no release in fleet/cli-version" >&2; exit 1; }
+              echo "fetch-urb: release $release"
+              get -o "$HOME/fetch-urb.sh" "$api/host/pod/fetch-urb.sh?ref=$release"
+              timeout 600 sh -x "$HOME/fetch-urb.sh"
           env:
             - name: HOME
               value: /home/collector
@@ -62,7 +72,7 @@ spec:
             - { name: urb-home, mountPath: /home/collector }
           resources:
             requests: { cpu: "10m", memory: "32Mi" }
-            limits: { cpu: "200m", memory: "64Mi" }
+            limits: { cpu: "500m", memory: "256Mi" } # the script runs the new urb binary to check it; 64Mi was tight
       containers:
         - name: collector
           image: ghcr.io/terchris/urb-agents-console:710f744-20261221143407
