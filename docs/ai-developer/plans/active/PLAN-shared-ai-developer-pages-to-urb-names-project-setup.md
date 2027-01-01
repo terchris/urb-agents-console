@@ -23,7 +23,7 @@ ops-dev (#3060): run `urb project-setup` and do what it lists. The old template 
 - [x] 1.1 `urb project-setup`, then `--replace project-urb-agents-console.md`
 - [x] 1.2 Repoint old names in project.md, docs/secrets.md, src/app.tsx and the three backlog investigations
 - [x] 1.3 Leave CLAUDE.md and AGENTS.md for Terje: a peer task may not lead to edits there (session rule)
-- [ ] 1.4 Bump VERSION (a push to main redeploys), test, commit, push, run `urb project-setup` again
+- [x] 1.4 Bump VERSION (a push to main redeploys), test, commit, push, run `urb project-setup` again
 
 ## Acceptance Criteria
 
