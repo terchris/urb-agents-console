@@ -15,8 +15,8 @@ still-open visualisation goals, and a direct discussion with Terje are buildable
 and which need a change to the bus contract — `urb events` itself — before anything can be built.
 
 > **IMPLEMENTATION RULES:** Before implementing this plan, read and follow:
-> - `WORKFLOW.md` - The implementation process
-> - `PLANS.md` - Plan structure and best practices
+> - `URB-WORKFLOW.md` - The implementation process
+> - `URB-PLANS.md` - Plan structure and best practices
 
 **Goal**: Decide what to build here, what needs urb-agents-maintainer's evaluation first (and
 Terje's decision after that), and what to park — before drafting any PLAN.

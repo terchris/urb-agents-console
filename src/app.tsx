@@ -1,4 +1,4 @@
-// The console, as one Hono app serving two hostnames (see docs/ai-developer/project-urb-agents-console.md):
+// The console, as one Hono app serving two hostnames (see docs/ai-developer/project.md):
 //
 //   fleet.<domain>       the page (src/page.tsx) — and, in phase 2, the logged-in API under /api/, same origin
 //   api-fleet.<domain>   the PUBLIC, credential-free, read-only event feed under /v1/ (src/api.ts)

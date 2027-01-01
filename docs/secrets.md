@@ -4,10 +4,10 @@ How the collector's two given values get onto a cluster, as a repeatable procedu
 that happened once in a throwaway script. Written so the same deploy can be repeated on any
 cluster this console runs on, imac's today and others later, without reinventing it each time.
 (Which clusters those are, and their addresses, belong to the platform's own, private
-documentation — not to this public repository; see `project-urb-agents-console.md`'s "Public
+documentation — not to this public repository; see `docs/ai-developer/project.md`'s "Public
 home".)
 
-🔴 **The repository is public and no secret ever enters it** (`project-urb-agents-console.md`,
+🔴 **The repository is public and no secret ever enters it** (`docs/ai-developer/project.md`,
 contract 1). This file documents the *procedure* — commands with placeholders — never a real
 token or key. Nothing here is a manifest `kustomize` applies; it is read by whoever runs it.
 
@@ -58,7 +58,7 @@ kubectl create secret generic urb-agents-console-bus \
 ```
 
 If the namespace does not exist yet, create it first (`kubectl create namespace fleet`) or do this
-after the database step (`uis configure postgresql`, `project-urb-agents-console.md`) adopts it —
+after the database step (`uis configure postgresql`, `docs/ai-developer/project.md`) adopts it —
 either order is fine; this Secret and `urb-agents-console-db` do not depend on each other.
 
 ## 4. Verify, without ever printing a value

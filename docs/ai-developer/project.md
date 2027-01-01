@@ -1,6 +1,6 @@
-# project-urb-agents-console
+# project.md — urb-agents-console
 
-The authoritative description of **this** repository. Framework docs (`WORKFLOW.md`, `GIT.md`, …)
+The authoritative description of **this** repository. Framework docs (`URB-WORKFLOW.md`, `URB-GIT.md`, …)
 yield to this file when they disagree.
 
 ## What this repo is
@@ -94,8 +94,8 @@ Every push to `main` builds an image and commits a new tag to `manifests/`. The 
 
 ## Git host
 
-GitHub. `origin` is `terchris/urb-agents-console`, and it is **public**. `GIT.md` applies;
-`AZURE-DEVOPS.md` does not.
+GitHub. `origin` is `terchris/urb-agents-console`, and it is **public**. `URB-GIT.md` applies;
+Azure DevOps does not apply.
 
 ## Devcontainer
 

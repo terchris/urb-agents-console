@@ -13,8 +13,8 @@ owner: urb-agents-console
 How the public console should show what happens on the bus (who talks to whom, what the work is for, and how agents cooperate to get it done), and what the event feed must carry for each view.
 
 > **IMPLEMENTATION RULES:** Before implementing this plan, read and follow:
-> - `WORKFLOW.md` - The implementation process
-> - `PLANS.md` - Plan structure and best practices
+> - `URB-WORKFLOW.md` - The implementation process
+> - `URB-PLANS.md` - Plan structure and best practices
 
 *Status note:* Views 1 and 4 shipped (PLAN-002, PLAN-003). `#1673` part C (task/context/refs
 hashes) built 2026-12-01 as schema 2. View 2 was then built and shipped as
