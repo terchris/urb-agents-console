@@ -2,11 +2,12 @@
 schema: urb-plan/1
 kind: plan
 ref: shared-ai-developer-pages-to-urb-names-project-setup
-status: active
+status: completed
 owner: urb-agents-console
 created: 2027-01-01
 work_items: [3060]
 started: 2027-01-01
+completed: 2027-01-01
 ---
 
 # Shared ai-developer pages to URB-* names (project-setup)
@@ -27,5 +28,9 @@ ops-dev (#3060): run `urb project-setup` and do what it lists. The old template 
 
 ## Acceptance Criteria
 
-- [ ] `urb project-setup` lists nothing left except CLAUDE.md and AGENTS.md
-- [ ] No link outside CLAUDE.md/AGENTS.md names a removed page
+- [x] `urb project-setup` lists nothing left except CLAUDE.md and AGENTS.md
+- [x] No link outside CLAUDE.md/AGENTS.md names a removed page
+
+## How it ended
+
+completed: project-setup says nothing is left (13dfde0, CLAUDE.md/AGENTS.md approved by Terje)
